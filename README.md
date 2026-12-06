@@ -45,7 +45,7 @@ Direct mode is in **Settings → General → Playback**. Turn on **Direct output
 | Output device | The system output | Any connected output. Nothing is hardcoded to one DAC. Empty choice means the system output |
 | Radio | Crescendo | Direct mode turns off for a stream and comes back for local files |
 
-Stopping Direct mode puts the DAC back into a mixable format and restores the previous default output, so macOS does not abandon it for the built-in speakers. CUE tracks and SACD ISOs play only in Direct mode, and Geosmin asks you to turn it on. Other formats Direct mode cannot decode ask you to turn it off.
+Stopping Direct mode puts the DAC back into a mixable format and restores the previous default output. CUE tracks and SACD ISOs play only in Direct mode, and Geosmin asks you to turn it on. Other formats Direct mode cannot decode ask you to turn it off.
 
 ## Tested on a Topping DX5 II
 
