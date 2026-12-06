@@ -24,7 +24,7 @@
 
 ## Download
 
-The current disk image is on the [releases page](https://github.com/superxor/Geosmin/releases). There is no paid Apple Developer account, so the DMG is unsigned and Gatekeeper blocks the first open. Open the DMG, drag Geosmin to Applications, then right-click Geosmin and choose Open.
+The current disk image is on the [releases page](https://github.com/superxor/Geosmin/releases). There is no paid Apple Developer account, so the DMG is unsigned and Gatekeeper blocks the first open. Open the DMG, drag Geosmin to Applications, and try to launch it. macOS refuses that launch. Open System Settings → Privacy & Security and click Open Anyway.
 
 ## What Geosmin changes
 
