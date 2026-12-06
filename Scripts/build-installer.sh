@@ -158,7 +158,9 @@ run_build() {
     
     # Configure signing based on available credentials
     local sign_config=""
-    if [ -n "$DEVELOPER_ID" ] && [ "$DEVELOPER_ID" != "-" ]; then
+    if [ "$UNSIGNED" = true ]; then
+        sign_config="CODE_SIGN_IDENTITY='-' CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual ENABLE_HARDENED_RUNTIME=NO"
+    elif [ -n "$DEVELOPER_ID" ] && [ "$DEVELOPER_ID" != "-" ]; then
         # Use Developer ID (paid account)
         sign_config="DEVELOPMENT_TEAM='$TEAM_ID' CODE_SIGN_IDENTITY='$DEVELOPER_ID' CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Manual ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS='--timestamp --options=runtime'"
     else
@@ -252,10 +254,17 @@ create_installer() {
     fi
     
     # Step 2: Export based on signing method
-    info "Exporting signed app..."
     mkdir -p "$export_path"
-    
-    if [ -n "$DEVELOPER_ID" ] && [ "$DEVELOPER_ID" != "-" ]; then
+
+    if [ "$UNSIGNED" = true ]; then
+        info "Copying $APP_BUNDLE_NAME.app out of the archive..."
+        local archived_app="$archive_path/Products/Applications/$APP_BUNDLE_NAME.app"
+        [ -d "$archived_app" ] || { error "Archive does not contain $APP_BUNDLE_NAME.app"; return 1; }
+        cp -R "$archived_app" "$export_path/"
+        info "Ad-hoc signing $APP_BUNDLE_NAME.app..."
+        codesign --force --deep --sign - "$export_path/$APP_BUNDLE_NAME.app"
+    elif [ -n "$DEVELOPER_ID" ] && [ "$DEVELOPER_ID" != "-" ]; then
+        info "Exporting signed app..."
         # Export with Developer ID
         cat > "$BUILD_DIR/exportOptions.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -298,23 +307,16 @@ EOF
     # Step 3: Notarize app (skip if bypassing)
     if [ "$BYPASS_NOTARY" = false ]; then
         notarize "$export_path/$APP_BUNDLE_NAME.app" "app" || return 1
+    elif [ "$UNSIGNED" = true ]; then
+        warning "Skipping notarization for the unsigned build"
     else
         warning "Skipping app notarization (signed but not notarized)"
     fi
     
     # Step 4: Create DMG
     info "Creating DMG for $display_name..."
-    cd "$export_path"
-    
-    if command -v create-dmg >/dev/null 2>&1; then
-        local dmg_title="$APP_BUNDLE_NAME $DMG_VERSION"
-        create-dmg "$APP_BUNDLE_NAME.app" --dmg-title="$dmg_title" || {
-            error "create-dmg failed"; return 1
-        }
-        mv *.dmg "../${DMG_NAME}-${DMG_VERSION}-$suffix.dmg"
-    else
-        # Fallback to hdiutil
-        cd ..
+
+    if [ "$UNSIGNED" = true ] || ! command -v create-dmg >/dev/null 2>&1; then
         DMG_DIR="$BUILD_DIR/dmg-$suffix"
         mkdir -p "$DMG_DIR"
         cp -R "$export_path/$APP_BUNDLE_NAME.app" "$DMG_DIR/"
@@ -322,9 +324,15 @@ EOF
         hdiutil create -volname "$APP_BUNDLE_NAME $VERSION" \
             -srcfolder "$DMG_DIR" -ov -format UDZO "$dmg_path"
         rm -rf "$DMG_DIR"
+    else
+        local dmg_title="$APP_BUNDLE_NAME $DMG_VERSION"
+        (
+            cd "$export_path"
+            create-dmg "$APP_BUNDLE_NAME.app" --dmg-title="$dmg_title"
+        ) || { error "create-dmg failed"; return 1; }
+        mv "$export_path"/*.dmg "$dmg_path"
     fi
-    
-    cd - >/dev/null
+
     [ -f "$dmg_path" ] || { error "DMG creation failed!"; return 1; }
     
     # Step 5: Sign DMG if we have Developer ID
@@ -337,6 +345,8 @@ EOF
         else
             warning "Skipping DMG notarization (signed but not notarized)"
         fi
+    elif [ "$UNSIGNED" = true ]; then
+        warning "DMG is unsigned. Right-click Geosmin and choose Open on first launch."
     else
         warning "DMG not signed (using free developer account)"
     fi
@@ -358,12 +368,25 @@ print_usage() {
     echo "  --version <version>  Specify version number (e.g., 1.0.0)"
     echo "  --verbose           Show full build output"
     echo "  --bypass-notary     Skip notarization (still signs with Developer ID)"
+    echo "  --unsigned          Ad-hoc signed DMG with no Apple certificate or notarization"
     echo "  --dev               Build a dev installer ($DEV_BUNDLE_ID, separate library)"
     echo "  --help              Show this help message"
 }
 
 # Print bypass instructions
 print_bypass_instructions() {
+    if [ "$UNSIGNED" = true ]; then
+        echo -e "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        echo -e "${YELLOW}⚠️  Unsigned disk image${NC}"
+        echo -e "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}\n"
+        echo -e "Gatekeeper blocks the first open.\n"
+        echo -e "${GREEN}To install:${NC}"
+        echo -e "  1. Open the DMG"
+        echo -e "  2. Drag $APP_BUNDLE_NAME to Applications"
+        echo -e "  3. Right-click ${APP_BUNDLE_NAME}.app and choose Open\n"
+        return
+    fi
+
     if [ -n "$DEVELOPER_ID" ] && [ "$DEVELOPER_ID" != "-" ]; then
         # Instructions for Developer ID signed but not notarized
         echo -e "${YELLOW}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
@@ -407,6 +430,7 @@ print_bypass_instructions() {
 VERSION=""
 VERBOSE=false
 BYPASS_NOTARY=false
+UNSIGNED=false
 DEV_BUILD=false
 
 while [[ $# -gt 0 ]]; do
@@ -417,6 +441,7 @@ while [[ $# -gt 0 ]]; do
         --universal|--intel-only|--arm-only|--separate)
             error "$1 is no longer supported: Geosmin ships for Apple Silicon only"; exit 1 ;;
         --bypass-notary) BYPASS_NOTARY=true; shift ;;
+        --unsigned) UNSIGNED=true; BYPASS_NOTARY=true; shift ;;
         --help) print_usage; exit 0 ;;
         *) error "Unknown option: $1"; exit 1 ;;
     esac
@@ -433,7 +458,9 @@ else
 fi
 
 # Validate environment variables based on mode
-if [ "$BYPASS_NOTARY" = false ]; then
+if [ "$UNSIGNED" = true ]; then
+    info "Unsigned build: ad-hoc signature, no notarization, empty secrets allowed"
+elif [ "$BYPASS_NOTARY" = false ]; then
     # Full notarization requires Developer ID
     if [ -z "$TEAM_ID" ] || [ -z "$DEVELOPER_ID" ]; then
         error "Missing required environment variables for notarization!"
@@ -489,8 +516,13 @@ fi
 # Check requirements
 check_requirements
 
-# Validate Secrets.xcconfig against the template (cwd is now the project root)
-check_secrets
+# Validate Secrets.xcconfig against the template (cwd is now the project root).
+# An unsigned public build leaves the optional API keys blank on purpose.
+if [ "$UNSIGNED" = true ]; then
+    warning "Skipping secrets validation"
+else
+    check_secrets
+fi
 
 # Detect version if not specified
 if [ -z "$VERSION" ]; then
@@ -587,7 +619,9 @@ for dmg in "$BUILD_DIR"/*.dmg; do
         [ "$DEV_BUILD" = true ] && echo -e "   🧪 ${YELLOW}Dev build${NC} - $DEV_BUNDLE_ID, separate library, no auto-updates"
         echo -e "   📏 Size: ${GREEN}$(du -h "$dmg" | cut -f1)${NC}"
         echo -e "   📋 SHA256: ${GREEN}$(cat "$dmg.sha256" | awk '{print $1}')${NC}"
-        if [ "$BYPASS_NOTARY" = true ]; then
+        if [ "$UNSIGNED" = true ]; then
+            echo -e "   ⚠️  ${YELLOW}Unsigned. Right-click the app and choose Open.${NC}"
+        elif [ "$BYPASS_NOTARY" = true ]; then
             if [ -n "$DEVELOPER_ID" ] && [ "$DEVELOPER_ID" != "-" ]; then
                 echo -e "   ⚠️  ${YELLOW}Signed but not notarized${NC}"
             else

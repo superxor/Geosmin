@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without a leading v, for example 1.7.3"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  XCODE_VERSION: "27.1"
+
+jobs:
+  dmg:
+    name: Unsigned DMG
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+
+      - name: Create Secrets placeholder
+        run: |
+          {
+            echo "// CI placeholder - online features disabled"
+            echo "LASTFM_API_KEY = "
+            echo "LASTFM_SHARED_SECRET = "
+          } > Configuration/Secrets.xcconfig
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+            version="${version#v}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned DMG
+        run: ./Scripts/build-installer.sh --unsigned --version "${{ steps.version.outputs.version }}"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          dmg=$(echo build/*.dmg)
+          shafile=$(echo build/*.sha256)
+          notes=$(mktemp)
+          printf '%s\n' \
+            'Unsigned disk image. Gatekeeper blocks the first open.' \
+            '' \
+            '1. Open the DMG.' \
+            '2. Drag Geosmin to Applications.' \
+            '3. Right-click Geosmin and choose Open.' \
+            > "$notes"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$dmg" "$shafile" --clobber
+          else
+            gh release create "$TAG" "$dmg" "$shafile" \
+              --title "Geosmin $VERSION" \
+              --notes-file "$notes"
+          fi
