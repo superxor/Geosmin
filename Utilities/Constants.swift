@@ -113,8 +113,8 @@ enum About {
     static let appWiki = "https://github.com/superxor/Geosmin#readme"
     static let reportIssue = "https://github.com/superxor/Geosmin/issues/new/choose"
     static let donate = "https://github.com/superxor/Geosmin"
-    static let appVersion = "1.7.3"
-    static let appBuild = "173"
+    static let appVersion = "1.7.4"
+    static let appBuild = "174"
     static let knownArtistsSampleFile = "known_artists_YYYYMMDD.txt"
 }
 
