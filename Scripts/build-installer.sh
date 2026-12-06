@@ -1,24 +1,25 @@
 #!/bin/bash
 
-# build-installer.sh - Build and create a signed DMG installer for Petrichor
+# build-installer.sh - Build and create a signed DMG installer for Geosmin
 
 set -e  # Exit on error
 
-# Configuration
-APP_NAME="Petrichor"
+# The Xcode project, scheme, and target are still named Petrichor.
+# The shipped app is Geosmin (local.geosmin); --dev is Geosmin Dev (local.geosmin.debug).
+APP_NAME="Geosmin"
 SCHEME="Petrichor"
 CONFIGURATION="Release"
 PROJECT="Petrichor.xcodeproj"
-NOTARY_PROFILE="Petrichor"
+NOTARY_PROFILE="Geosmin"
 
 # Dev distribution (--dev); must match the project's Dev configuration
 DEV_CONFIGURATION="Dev"
-DEV_BUNDLE_ID="org.Petrichor.debug"
-DEV_APP_NAME="Petrichor Dev"
+DEV_BUNDLE_ID="local.geosmin.debug"
+DEV_APP_NAME="Geosmin Dev"
 
-# Read from environment variables
-TEAM_ID="${PETRICHOR_TEAM_ID:-}"
-DEVELOPER_ID="${PETRICHOR_DEVELOPER_ID:-}"
+# GEOSMIN_* is the current name. PETRICHOR_* still works if a shell already exported it.
+TEAM_ID="${GEOSMIN_TEAM_ID:-${PETRICHOR_TEAM_ID:-}}"
+DEVELOPER_ID="${GEOSMIN_DEVELOPER_ID:-${PETRICHOR_DEVELOPER_ID:-}}"
 
 # Colors for output
 RED='\033[0;31m'
@@ -376,8 +377,8 @@ print_bypass_instructions() {
         echo -e "${GREEN}To install:${NC}"
         echo -e "  1. Right-click the DMG → Open"
         echo -e "  2. Click 'Open' in the warning dialog"
-        echo -e "  3. Drag Petrichor to Applications"
-        echo -e "  4. Right-click Petrichor.app → Open"
+        echo -e "  3. Drag $APP_BUNDLE_NAME to Applications"
+        echo -e "  4. Right-click ${APP_BUNDLE_NAME}.app → Open"
         echo -e "  5. Click 'Open' in the warning dialog\n"
     else
         # Instructions for free account development build
@@ -392,8 +393,8 @@ print_bypass_instructions() {
         
         echo -e "${GREEN}To install:${NC}"
         echo -e "  1. Open the DMG"
-        echo -e "  2. Drag Petrichor to Applications"
-        echo -e "  3. Open Petrichor from Applications"
+        echo -e "  2. Drag $APP_BUNDLE_NAME to Applications"
+        echo -e "  3. Open $APP_BUNDLE_NAME from Applications"
         echo -e "  4. If blocked, go to System Settings → Privacy & Security"
         echo -e "  5. Click 'Open Anyway'\n"
         
@@ -415,7 +416,7 @@ while [[ $# -gt 0 ]]; do
         --dev) DEV_BUILD=true; shift ;;
         --verbose) VERBOSE=true; shift ;;
         --universal|--intel-only|--arm-only|--separate)
-            error "$1 is no longer supported: Petrichor ships for Apple Silicon only"; exit 1 ;;
+            error "$1 is no longer supported: Geosmin ships for Apple Silicon only"; exit 1 ;;
         --bypass-notary) BYPASS_NOTARY=true; shift ;;
         --help) print_usage; exit 0 ;;
         *) error "Unknown option: $1"; exit 1 ;;
@@ -426,7 +427,7 @@ done
 if [ "$DEV_BUILD" = true ]; then
     CONFIGURATION="$DEV_CONFIGURATION"
     APP_BUNDLE_NAME="$DEV_APP_NAME"
-    DMG_NAME="Petrichor-Dev"
+    DMG_NAME="Geosmin-Dev"
 else
     APP_BUNDLE_NAME="$APP_NAME"
     DMG_NAME="$APP_NAME"
@@ -439,12 +440,12 @@ if [ "$BYPASS_NOTARY" = false ]; then
         error "Missing required environment variables for notarization!"
         echo ""
         echo "Please set the following environment variables:"
-        echo "  export PETRICHOR_TEAM_ID=\"your-team-id\""
-        echo "  export PETRICHOR_DEVELOPER_ID=\"Developer ID Application: Your Name (TEAMID)\""
+        echo "  export GEOSMIN_TEAM_ID=\"your-team-id\""
+        echo "  export GEOSMIN_DEVELOPER_ID=\"Developer ID Application: Your Name (TEAMID)\""
         echo ""
         echo "Example:"
-        echo "  export PETRICHOR_TEAM_ID=\"ABCD1234XY\""
-        echo "  export PETRICHOR_DEVELOPER_ID=\"Developer ID Application: John Doe (ABCD1234XY)\""
+        echo "  export GEOSMIN_TEAM_ID=\"ABCD1234XY\""
+        echo "  export GEOSMIN_DEVELOPER_ID=\"Developer ID Application: John Doe (ABCD1234XY)\""
         echo ""
         echo "Or run with --bypass-notary to skip notarization"
         exit 1
@@ -520,7 +521,7 @@ if [ -z "$VERSION" ]; then
     fi
 fi
 
-# Version used in output names only; "Petrichor-Dev" already says dev, so drop "dev-"
+# Version used in output names only; "Geosmin-Dev" already says dev, so drop "dev-"
 DMG_VERSION="$VERSION"
 [ "$DEV_BUILD" = true ] && DMG_VERSION="${DMG_VERSION#dev-}"
 

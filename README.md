@@ -26,6 +26,12 @@
 
 Geosmin keeps Petrichor's library, queue, lyrics, playlists, and radio, and adds a **Direct** output path that sends the file to a chosen DAC without a mixer, resampler, or software volume in the way.
 
+Direct mode is in **Settings → General → Playback**. Turn on **Direct output to DAC** and pick the device from **Output device**. **System output** follows whatever macOS is using. While a file plays, the line under the device shows the stream that was opened, for example `96 kHz / 24-bit, bit-perfect`.
+
+<p align="center">
+<img src="images/settings.jpg" width="520" alt="Settings, General tab. Direct output to DAC is on, and the output device menu has DX5 II selected."/>
+</p>
+
 | | Petrichor | Geosmin, Direct mode off | Geosmin, Direct mode on |
 | --- | --- | --- | --- |
 | Playback | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg) | Same Crescendo path | Core Audio HAL on the device you pick |
