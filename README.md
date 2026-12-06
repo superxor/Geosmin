@@ -22,6 +22,10 @@
 
 ---
 
+## Download
+
+The current disk image is on the [releases page](https://github.com/superxor/Geosmin/releases). There is no paid Apple Developer account, so the DMG is unsigned and Gatekeeper blocks the first open. Open the DMG, drag Geosmin to Applications, then right-click Geosmin and choose Open.
+
 ## What Geosmin changes
 
 Geosmin keeps Petrichor's library, queue, lyrics, playlists, and radio, and adds a **Direct** output path that sends the file to a chosen DAC without a mixer, resampler, or software volume in the way.
