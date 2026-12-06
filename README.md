@@ -45,7 +45,7 @@ Direct mode is in **Settings → General → Playback**. Turn on **Direct output
 | Output device | The system output | Any connected output. Nothing is hardcoded to one DAC. Empty choice means the system output |
 | Radio | Crescendo | Direct mode turns off for a stream and comes back for local files |
 
-Stopping Direct mode puts the DAC back into a mixable format and restores the previous default output. CUE tracks and SACD ISOs play only in Direct mode, and Geosmin asks you to turn it on. Other formats Direct mode cannot decode ask you to turn it off.
+Stopping Direct mode puts the DAC back into a mixable format and restores the previous default output. SACD ISOs play only in Direct mode, and Geosmin asks you to turn it on. CUE sheets work in both modes. Other formats Direct mode cannot decode ask you to turn it off.
 
 ## Tested on a Topping DX5 II
 
@@ -126,7 +126,7 @@ Geosmin imports Petrichor's formats and adds **SACD ISO**. Direct mode covers th
 
 **SACD ISO** import checks for the ScarletBook master TOC, so an ordinary `.iso` that is not an SACD is ignored. Only the 2-channel stereo area is imported; the 6-channel area is skipped.
 
-**CUE sheets** (`.cue`) are not a format of their own. A sheet is read and each of its tracks is imported separately, with start and end taken from the `INDEX` times, across one image file or several. The image files the sheet points at are hidden so they do not appear twice. Those tracks play gaplessly in Direct mode, including across a side break from one file to the next.
+**CUE sheets** (`.cue`) are not a format of their own. A sheet is read and each of its tracks is imported separately, with start and end taken from the `INDEX` times, across one image file or several. The image files the sheet points at are hidden so they do not appear twice. Those tracks play gaplessly in both normal and Direct mode, including across a side break from one file to the next.
 
 **Not supported**: DRM-protected files (`.m4p`, `.aa`, `.aax`), audiobook containers (`.m4b`), tracker modules (`.mod`, `.it`, `.s3m`, `.xm`), RealAudio (`.ra`, `.ram`), and MIDI (`.mid`, `.midi`).
 
