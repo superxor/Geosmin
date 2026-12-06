@@ -75,8 +75,8 @@ if let nextPath {
         handed = true
         return URL(fileURLWithPath: nextPath)
     }
-    output.onSpliced = { _ in
-        print("spliced, device left running")
+    output.onSpliced = { url in
+        print(String(format: "spliced to %@ at %.2f / %.2f, device left running", url.lastPathComponent, output.progress, output.duration))
     }
 }
 do {
@@ -99,7 +99,7 @@ print(String(format: "position %.2f / %.2f", output.progress, output.duration))
 let limit = seconds > 0 ? seconds : max(output.duration, 0.1)
 let started = Date()
 while output.state == "playing" && Date().timeIntervalSince(started) < limit {
-    Thread.sleep(forTimeInterval: 0.1)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
 }
 output.stop()
 print("stopped after \(String(format: "%.1f", Date().timeIntervalSince(started)))s")

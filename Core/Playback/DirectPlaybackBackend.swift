@@ -9,6 +9,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
     weak var backendDelegate: PlaybackBackendDelegate?
 
     private let output = DirectOutput()
+    private let queueLock = NSLock()
     private var entries: [QueueEntry] = []
     private var index: Int?
     private var playbackState: AudioPlayerState = .ready
@@ -31,8 +32,13 @@ final class DirectPlaybackBackend: PlaybackBackend {
 
     init() {
         DirectOutput.restoreIfNeeded()
-        output.onSpliced = { [weak self] url in
-            self?.noteSplice(to: url)
+        output.onAdvance = { [weak self] finishedId, finishedDuration, nextId, nextURL in
+            self?.noteAdvance(
+                finishedId: finishedId,
+                finishedDuration: finishedDuration,
+                nextId: nextId,
+                nextURL: nextURL
+            )
         }
         output.onFinished = { [weak self] in
             self?.noteFinished()
@@ -48,6 +54,8 @@ final class DirectPlaybackBackend: PlaybackBackend {
     var currentPlaybackProgress: Double { output.progress }
     var duration: Double { output.duration }
     var currentEntryId: AudioEntryId? {
+        queueLock.lock()
+        defer { queueLock.unlock() }
         guard let index, entries.indices.contains(index) else { return nil }
         return entries[index].entryId
     }
@@ -57,14 +65,23 @@ final class DirectPlaybackBackend: PlaybackBackend {
         return StreamFormat(sampleRate: signal.sampleRate, channelCount: signal.channels, codec: signal.summary, bitrate: nil)
     }
 
-    var queue: [AudioEntryId] { entries.map(\.entryId) }
+    var queue: [AudioEntryId] {
+        queueLock.lock()
+        defer { queueLock.unlock() }
+        return entries.map(\.entryId)
+    }
+
     var hasQueuedSuccessor: Bool {
+        queueLock.lock()
+        defer { queueLock.unlock() }
         guard let index else { return false }
         return index + 1 < entries.count
     }
 
     func queueIndex(of entryId: AudioEntryId) -> Int? {
-        entries.firstIndex { $0.entryId == entryId }
+        queueLock.lock()
+        defer { queueLock.unlock() }
+        return entries.firstIndex { $0.entryId == entryId }
     }
 
     func playStream(url: URL, entryId: AudioEntryId) {
@@ -72,43 +89,74 @@ final class DirectPlaybackBackend: PlaybackBackend {
     }
 
     func setQueue(_ entries: [QueueEntry], startingAt index: Int, startPaused: Bool) {
+        queueLock.lock()
         self.entries = entries
-        guard entries.indices.contains(index) else {
+        let valid = entries.indices.contains(index)
+        self.index = valid ? index : nil
+        queueLock.unlock()
+        guard valid else {
             stop()
             return
         }
-        self.index = index
         playCurrent(paused: startPaused)
     }
 
     func insert(_ entry: QueueEntry, at index: Int) {
+        queueLock.lock()
         let clamped = min(max(index, 0), entries.count)
         entries.insert(entry, at: clamped)
         if let current = self.index, clamped <= current { self.index = current + 1 }
+        queueLock.unlock()
     }
 
-    func append(_ entry: QueueEntry) { entries.append(entry) }
+    func append(_ entry: QueueEntry) {
+        queueLock.lock()
+        entries.append(entry)
+        queueLock.unlock()
+    }
 
     func insertNext(_ entry: QueueEntry) {
-        let at = (index ?? -1) + 1
-        insert(entry, at: min(at, entries.count))
+        queueLock.lock()
+        let at = min((index ?? -1) + 1, entries.count)
+        entries.insert(entry, at: at)
+        queueLock.unlock()
     }
 
     func move(from: Int, to: Int) {
-        guard entries.indices.contains(from), to >= 0, to < entries.count, from != to else { return }
+        queueLock.lock()
+        defer { queueLock.unlock() }
+        guard entries.indices.contains(from), to >= 0, to <= entries.count else { return }
+        let dest = to > from ? to - 1 : to
+        guard dest != from, dest >= 0, dest < entries.count else { return }
         let entry = entries.remove(at: from)
-        entries.insert(entry, at: to)
-        if index == from { index = to }
+        entries.insert(entry, at: dest)
+        if let current = index {
+            if current == from {
+                index = dest
+            } else if from < current && dest >= current {
+                index = current - 1
+            } else if from > current && dest <= current {
+                index = current + 1
+            }
+        }
     }
 
     func removeQueueEntry(at index: Int) {
-        guard entries.indices.contains(index) else { return }
+        queueLock.lock()
+        guard entries.indices.contains(index) else {
+            queueLock.unlock()
+            return
+        }
         let removingCurrent = index == self.index
         entries.remove(at: index)
         if let current = self.index, index < current { self.index = current - 1 }
+        let canPlayReplacement = removingCurrent && entries.indices.contains(index)
+        if canPlayReplacement {
+            self.index = index
+        }
+        queueLock.unlock()
         if removingCurrent {
-            if entries.indices.contains(index) {
-                self.index = index
+            if canPlayReplacement {
                 playCurrent(paused: false)
             } else {
                 stop()
@@ -123,17 +171,26 @@ final class DirectPlaybackBackend: PlaybackBackend {
 
     func clearQueue() {
         stop()
+        queueLock.lock()
         entries.removeAll()
         index = nil
+        queueLock.unlock()
     }
 
     func playQueueEntry(at index: Int, startPaused: Bool) {
-        guard entries.indices.contains(index) else { return }
+        queueLock.lock()
+        guard entries.indices.contains(index) else {
+            queueLock.unlock()
+            return
+        }
         self.index = index
+        queueLock.unlock()
         playCurrent(paused: startPaused)
     }
 
     func shuffleQueue() {
+        queueLock.lock()
+        defer { queueLock.unlock() }
         guard let index else { return }
         var rest = Array(entries.dropFirst(index + 1))
         rest.shuffle()
@@ -206,11 +263,13 @@ final class DirectPlaybackBackend: PlaybackBackend {
     var replayGainPreampRange: ClosedRange<Float> { -15...15 }
 
     private func playCurrent(paused: Bool) {
-        guard let index, entries.indices.contains(index) else { return }
-        let entry = entries[index]
-        output.nextURL = { [weak self] in self?.urlAfterCurrent() }
+        queueLock.lock()
+        let entry: QueueEntry? = index.flatMap { entries.indices.contains($0) ? entries[$0] : nil }
+        queueLock.unlock()
+        guard let entry else { return }
+        output.nextEntry = { [weak self] afterId in self?.entryAfter(afterId) }
         do {
-            try output.start(entry.url, deviceName: deviceName)
+            try output.start(entry.url, id: entry.entryId.id, deviceName: deviceName)
             if paused { output.pause() }
             setState(paused ? .paused : .playing)
             publishNowPlaying()
@@ -220,31 +279,71 @@ final class DirectPlaybackBackend: PlaybackBackend {
         }
     }
 
-    private func urlAfterCurrent() -> URL? {
-        guard let index, index + 1 < entries.count else { return nil }
-        return entries[index + 1].url
+    private func entryAfter(_ id: String) -> (id: String, url: URL)? {
+        queueLock.lock()
+        defer { queueLock.unlock() }
+        guard let pos = entries.firstIndex(where: { $0.entryId.id == id }),
+              pos + 1 < entries.count else { return nil }
+        let next = entries[pos + 1]
+        return (id: next.entryId.id, url: next.url)
     }
 
-    private func noteSplice(to url: URL) {
-        guard let next = entries.firstIndex(where: { $0.url == url }) else { return }
-        index = next
-        publishNowPlaying()
-        backendDelegate?.backendDidStartPlaying(with: entries[next].entryId)
+    private func noteAdvance(finishedId: String, finishedDuration: Double, nextId: String, nextURL: URL) {
+        queueLock.lock()
+        let finishedEntry = entries.first { $0.entryId.id == finishedId }
+        let nextIndex = entries.firstIndex { $0.entryId.id == nextId }
+            ?? entries.firstIndex { $0.url == nextURL }
+        let nextEntry = nextIndex.map { entries[$0] }
+        if let nextIndex {
+            index = nextIndex
+        }
+        queueLock.unlock()
+
+        if let finishedEntry {
+            backendDelegate?.backendDidFinishPlaying(
+                entryId: finishedEntry.entryId,
+                stopReason: .eof,
+                progress: finishedDuration,
+                duration: finishedDuration
+            )
+        }
+        if let nextEntry {
+            backendDelegate?.backendDidStartPlaying(with: nextEntry.entryId)
+        }
     }
 
     private func noteFinished() {
-        guard let index else { return }
-        let finished = entries[index]
-        if let pending = output.pendingURL, let next = entries.firstIndex(where: { $0.url == pending }) {
-            backendDelegate?.backendDidFinishPlaying(entryId: finished.entryId, stopReason: .eof, progress: output.duration, duration: output.duration)
-            self.index = next
-            playCurrent(paused: false)
+        queueLock.lock()
+        guard let currentIndex = index, entries.indices.contains(currentIndex) else {
+            queueLock.unlock()
             return
         }
-        let next = index + 1
-        backendDelegate?.backendDidFinishPlaying(entryId: finished.entryId, stopReason: .eof, progress: output.duration, duration: output.duration)
-        if next < entries.count {
-            self.index = next
+        let finished = entries[currentIndex]
+        let nextIndex: Int?
+        if let pendingId = output.pendingEntryId,
+           let matched = entries.firstIndex(where: { $0.entryId.id == pendingId }) {
+            nextIndex = matched
+        } else if let pending = output.pendingURL,
+                  let matched = entries[(currentIndex + 1)...].firstIndex(where: { $0.url == pending }) {
+            nextIndex = matched
+        } else if currentIndex + 1 < entries.count {
+            nextIndex = currentIndex + 1
+        } else {
+            nextIndex = nil
+        }
+        if let nextIndex {
+            self.index = nextIndex
+        }
+        queueLock.unlock()
+
+        let finishedDuration = output.duration
+        backendDelegate?.backendDidFinishPlaying(
+            entryId: finished.entryId,
+            stopReason: .eof,
+            progress: finishedDuration,
+            duration: finishedDuration
+        )
+        if nextIndex != nil {
             playCurrent(paused: false)
         } else {
             output.stop()

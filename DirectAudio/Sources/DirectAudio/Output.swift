@@ -13,15 +13,31 @@ public final class DirectOutput: @unchecked Sendable {
     /// same rate and transport is spliced; anything else is remembered in
     /// `pendingURL` and playback stops so the caller can retune the DAC.
     public var nextURL: (() -> URL?)?
+    /// Optional entry-aware successor lookup used by queue-backed players so
+    /// duplicate URLs (e.g. repeat-one) and pre-decoded segments stay unambiguous.
+    public var nextEntry: ((_ afterId: String) -> (id: String, url: URL)?)?
     public var onSpliced: ((URL) -> Void)?
+    /// Fired on the main queue when audio playback actually crosses a spliced
+    /// track boundary at the DAC (not when the decoder finishes reading ahead).
+    public var onAdvance: ((_ finishedId: String, _ finishedDuration: Double, _ nextId: String, _ nextURL: URL) -> Void)?
     public var onFinished: (() -> Void)?
     public private(set) var pendingURL: URL?
+    public private(set) var pendingEntryId: String?
     /// Same-rate joins completed without stopping the device.
     public private(set) var splices = 0
 
     public init() {}
 
     deinit { dopScratch.deallocate() }
+
+    private struct Segment {
+        let id: String
+        let url: URL
+        let startByte: Int
+        let startOffsetFrames: Int64
+        let duration: Double
+        let signal: DirectSignal
+    }
 
     private var source: SampleSource?
     private var deviceID = AudioDeviceID()
@@ -34,7 +50,10 @@ public final class DirectOutput: @unchecked Sendable {
     /// Held across a decode read and the queue write that follows it, so a seek
     /// cannot move the file between those two steps.
     private let reader = NSLock()
-    private var playedFrames: Int64 = 0
+    private var segments: [Segment] = []
+    private var sessionGeneration: UInt64 = 0
+    private var seekGeneration: UInt64 = 0
+    private var isDoPTransport = false
     private var deviceFormat = AudioStreamBasicDescription()
     private var savedFormat: AudioStreamBasicDescription?
     /// DoP marker phase. Only the audio callback advances it, so an underrun
@@ -53,12 +72,27 @@ public final class DirectOutput: @unchecked Sendable {
     }
 
     public var progress: Double {
-        guard let signal, signal.sampleRate > 0 else { return source?.position ?? 0 }
-        if signal.transport == "native" { return source?.position ?? 0 }
-        return Double(playedFrames) / signal.sampleRate
+        advanceSegmentsIfNeeded()
+        lock.lock()
+        let current = segments.first
+        lock.unlock()
+        guard let current, current.signal.sampleRate > 0 else { return source?.position ?? 0 }
+        if current.signal.transport == "native" { return source?.position ?? 0 }
+        let readBytes = ring.totalRead
+        let frameBytes = ringBytesPerFrame(for: current.signal)
+        let playedInSegment = Int64(max(0, readBytes - current.startByte) / frameBytes)
+        let seconds = Double(current.startOffsetFrames + playedInSegment) / current.signal.sampleRate
+        if current.duration > 0 { return min(seconds, current.duration) }
+        return seconds
     }
 
-    public var duration: Double { source?.duration ?? 0 }
+    public var duration: Double {
+        advanceSegmentsIfNeeded()
+        lock.lock()
+        let current = segments.first
+        lock.unlock()
+        return current?.duration ?? source?.duration ?? 0
+    }
 
     public static func outputDeviceNames() -> [String] {
         deviceList().map(\.name)
@@ -90,11 +124,15 @@ public final class DirectOutput: @unchecked Sendable {
         defaults.removeObject(forKey: savedRateKey)
     }
 
-    public func start(_ url: URL, deviceName: String?) throws {
+    public func start(_ url: URL, id: String = "", deviceName: String?) throws {
         halt()
+        lock.lock()
         suppressFinish = false
         pendingURL = nil
-        playedFrames = 0
+        pendingEntryId = nil
+        sessionGeneration &+= 1
+        seekGeneration = 0
+        lock.unlock()
         dopOutputFrame = 0
         do {
             let source = try AudioSource.open(url)
@@ -103,7 +141,18 @@ public final class DirectOutput: @unchecked Sendable {
                 stop()
             }
             self.source = source
+            lock.lock()
             signal = source.signal
+            isDoPTransport = source.signal.transport == "dop"
+            segments = [Segment(
+                id: id,
+                url: url,
+                startByte: 0,
+                startOffsetFrames: 0,
+                duration: source.duration,
+                signal: source.signal
+            )]
+            lock.unlock()
             if source.signal.transport == "native" {
                 try startNative(source, productName: device.name)
                 running = true
@@ -195,6 +244,7 @@ public final class DirectOutput: @unchecked Sendable {
         suppressFinish = true
         running = false
         paused = false
+        sessionGeneration &+= 1
         lock.unlock()
         if let procID {
             AudioDeviceStop(deviceID, procID)
@@ -212,20 +262,55 @@ public final class DirectOutput: @unchecked Sendable {
         thread = nil
         ring.clear()
         source = nil
+        lock.lock()
+        segments.removeAll()
+        pendingURL = nil
+        pendingEntryId = nil
+        lock.unlock()
         state = "stopped"
     }
 
     @discardableResult
     public func seek(to seconds: Double) -> Bool {
+        advanceSegmentsIfNeeded()
         reader.lock()
         lock.lock()
         defer {
             lock.unlock()
             reader.unlock()
         }
-        guard let source, source.seek(to: seconds) else { return false }
+        guard let currentSeg = segments.first else {
+            guard let source, source.seek(to: seconds) else { return false }
+            ring.clear()
+            return true
+        }
+        // If the decoder already spliced ahead to a successor track while the
+        // current track is still audible in the ring, reopen the audible track
+        // so seeking moves within what the listener is actually hearing.
+        let targetSource: SampleSource
+        if segments.count > 1 {
+            guard let reopened = try? AudioSource.open(currentSeg.url) else { return false }
+            targetSource = reopened
+            source = reopened
+        } else {
+            guard let source else { return false }
+            targetSource = source
+        }
+        guard targetSource.seek(to: seconds) else { return false }
         ring.clear()
-        playedFrames = Int64(seconds * (signal?.sampleRate ?? 1))
+        let clampedSeconds = max(0, seconds)
+        let offsetFrames = Int64(clampedSeconds * currentSeg.signal.sampleRate)
+        segments = [Segment(
+            id: currentSeg.id,
+            url: currentSeg.url,
+            startByte: 0,
+            startOffsetFrames: offsetFrames,
+            duration: currentSeg.duration,
+            signal: currentSeg.signal
+        )]
+        pendingURL = nil
+        pendingEntryId = nil
+        seekGeneration &+= 1
         return true
     }
 
@@ -308,16 +393,26 @@ public final class DirectOutput: @unchecked Sendable {
             right.deallocate()
         }
         while true {
+            advanceSegmentsIfNeeded()
             lock.lock()
             let keepRunning = running
             let hold = paused
+            let activeSignal = segments.last?.signal ?? signal
             lock.unlock()
             if !keepRunning { break }
             if hold {
                 Thread.sleep(forTimeInterval: 0.01)
                 continue
             }
+            let maxAhead = maxBufferBytes(for: activeSignal)
+            if maxAhead < ring.capacity && ring.count >= maxAhead {
+                Thread.sleep(forTimeInterval: 0.01)
+                continue
+            }
             reader.lock()
+            lock.lock()
+            let gen = seekGeneration
+            lock.unlock()
             guard let source else {
                 reader.unlock()
                 break
@@ -327,9 +422,8 @@ public final class DirectOutput: @unchecked Sendable {
                 let count = source.readPCM(pcm, frames: framesPerChunk)
                 if count == 0 {
                     reader.unlock()
-                    if !splice() {
-                        drain()
-                        break
+                    if !splice(expectedSeekGen: gen) {
+                        if drain(expectedSeekGen: gen) { break }
                     }
                     continue
                 }
@@ -339,10 +433,9 @@ public final class DirectOutput: @unchecked Sendable {
                 let count = source.readDSD(left: left, right: right, count: framesPerChunk * 2)
                 if count < 2 {
                     reader.unlock()
-                    if !splice() {
+                    if !splice(expectedSeekGen: gen) {
                         writeSilence(frames: 2048)
-                        drain()
-                        break
+                        if drain(expectedSeekGen: gen) { break }
                     }
                     continue
                 }
@@ -352,9 +445,8 @@ public final class DirectOutput: @unchecked Sendable {
                 let count = source.readDSD(left: left, right: right, count: framesPerChunk * 4)
                 if count < 4 {
                     reader.unlock()
-                    if !splice() {
-                        drain()
-                        break
+                    if !splice(expectedSeekGen: gen) {
+                        if drain(expectedSeekGen: gen) { break }
                     }
                     continue
                 }
@@ -370,41 +462,134 @@ public final class DirectOutput: @unchecked Sendable {
                 if usb_native_write(nativeSession, packed, UInt32(frames)) != 0 { break }
             }
         }
+        advanceSegmentsIfNeeded()
         lock.lock()
         let shouldFinish = !suppressFinish
-        lock.unlock()
+        let gen = sessionGeneration
         running = false
+        lock.unlock()
         if shouldFinish {
             state = "stopped"
             let finished = onFinished
-            DispatchQueue.main.async { finished?() }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.lock.lock()
+                let valid = self.sessionGeneration == gen
+                self.lock.unlock()
+                guard valid else { return }
+                finished?()
+            }
         }
     }
 
     /// The DAC is still playing what the decoder has already queued.
-    private func drain() {
-        while running && !ring.isEmpty {
+    /// Returns true when draining completed normally, or false if interrupted by a seek.
+    private func drain(expectedSeekGen: UInt64) -> Bool {
+        while true {
+            advanceSegmentsIfNeeded()
+            lock.lock()
+            let keep = running
+            let seeked = seekGeneration != expectedSeekGen
+            lock.unlock()
+            if !keep { return true }
+            if seeked { return false }
+            if ring.isEmpty { break }
             Thread.sleep(forTimeInterval: 0.02)
         }
+        advanceSegmentsIfNeeded()
+        return true
     }
 
-    private func splice() -> Bool {
-        guard let url = nextURL?(), let next = try? AudioSource.open(url) else { return false }
-        guard next.signal.matches(signal) else {
-            pendingURL = url
+    private func splice(expectedSeekGen: UInt64) -> Bool {
+        lock.lock()
+        let decoded = segments.last
+        let alreadySeeked = seekGeneration != expectedSeekGen
+        lock.unlock()
+        if alreadySeeked { return true }
+        guard let decoded else { return false }
+        let candidate: (id: String, url: URL)?
+        if let nextEntry {
+            candidate = nextEntry(decoded.id)
+        } else if let url = nextURL?() {
+            candidate = (id: "", url: url)
+        } else {
+            candidate = nil
+        }
+        guard let candidate, let next = try? AudioSource.open(candidate.url) else { return false }
+        guard next.signal.matches(decoded.signal) else {
+            lock.lock()
+            if seekGeneration == expectedSeekGen {
+                pendingURL = candidate.url
+                pendingEntryId = candidate.id.isEmpty ? nil : candidate.id
+            }
+            lock.unlock()
             return false
         }
-        pendingURL = nil
         reader.lock()
         lock.lock()
+        if seekGeneration != expectedSeekGen || !running {
+            lock.unlock()
+            reader.unlock()
+            return true
+        }
+        let boundaryByte = ring.totalWritten
+        pendingURL = nil
+        pendingEntryId = nil
         source = next
-        signal = next.signal
+        segments.append(Segment(
+            id: candidate.id,
+            url: candidate.url,
+            startByte: boundaryByte,
+            startOffsetFrames: 0,
+            duration: next.duration,
+            signal: next.signal
+        ))
         splices += 1
         lock.unlock()
         reader.unlock()
-        let spliced = onSpliced
-        DispatchQueue.main.async { spliced?(url) }
         return true
+    }
+
+    /// Pops segments whose audio has already finished playing through the DAC and
+    /// notifies the main queue right when playback crosses the track boundary.
+    private func advanceSegmentsIfNeeded() {
+        let readBytes = ring.totalRead
+        var transitions: [(finished: Segment, next: Segment)] = []
+        lock.lock()
+        let gen = sessionGeneration
+        while segments.count > 1 && readBytes >= segments[1].startByte {
+            let finished = segments.removeFirst()
+            let next = segments[0]
+            signal = next.signal
+            transitions.append((finished: finished, next: next))
+        }
+        lock.unlock()
+        guard !transitions.isEmpty else { return }
+        let advance = onAdvance
+        let spliced = onSpliced
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let valid = self.sessionGeneration == gen
+            self.lock.unlock()
+            guard valid else { return }
+            for transition in transitions {
+                advance?(transition.finished.id, transition.finished.duration, transition.next.id, transition.next.url)
+                spliced?(transition.next.url)
+            }
+        }
+    }
+
+    private func ringBytesPerFrame(for signal: DirectSignal) -> Int {
+        if signal.transport == "dop" { return 4 }
+        return max(Int(deviceFormat.mBytesPerFrame), 8)
+    }
+
+    private func maxBufferBytes(for signal: DirectSignal?) -> Int {
+        guard let signal, signal.sampleRate > 0 else { return ring.capacity }
+        let frameBytes = ringBytesPerFrame(for: signal)
+        let threeSeconds = Int(signal.sampleRate * 3.0) * frameBytes
+        return min(ring.capacity, max(512 * 1024, threeSeconds))
     }
 
     private func writePCM(_ samples: UnsafeMutablePointer<Int32>, frames: Int) {
@@ -458,6 +643,7 @@ public final class DirectOutput: @unchecked Sendable {
     private func enqueue(_ bytes: [UInt8]) {
         var offset = 0
         while offset < bytes.count {
+            advanceSegmentsIfNeeded()
             lock.lock()
             let keep = running
             let hold = paused
@@ -478,7 +664,7 @@ public final class DirectOutput: @unchecked Sendable {
     fileprivate func render(_ list: UnsafeMutablePointer<AudioBufferList>) {
         let buffers = UnsafeMutableAudioBufferListPointer(list)
         let isPaused = paused
-        let isDoP = signal?.transport == "dop"
+        let isDoP = isDoPTransport
         for buffer in buffers {
             guard let data = buffer.mData else { continue }
             let needed = Int(buffer.mDataByteSize)
@@ -489,8 +675,6 @@ public final class DirectOutput: @unchecked Sendable {
             } else {
                 let got = ring.read(into: data, count: needed)
                 if got < needed { memset(data.advanced(by: got), 0, needed - got) }
-                let frameBytes = max(Int(deviceFormat.mBytesPerFrame), 1)
-                playedFrames += Int64(got / frameBytes)
             }
         }
     }
@@ -550,7 +734,6 @@ public final class DirectOutput: @unchecked Sendable {
         }
         let used = chunk * frameBytes
         if used < count { renderDoP(data.advanced(by: used), count: count - used, silenceOnly: silenceOnly) }
-        if !silenceOnly { playedFrames += Int64(whole / 4) }
     }
 
     private func hardwareVolume() -> Float {
@@ -850,7 +1033,7 @@ private func DirectAudio_releaseHog(_ device: AudioDeviceID) { releaseHog(device
 
 private final class ByteRing: @unchecked Sendable {
     private let storage: UnsafeMutableRawPointer
-    private let capacity: Int
+    let capacity: Int
     private var readIndex = 0
     private var writeIndex = 0
     private var lock = os_unfair_lock()
@@ -913,6 +1096,18 @@ private final class ByteRing: @unchecked Sendable {
         os_unfair_lock_lock(&lock)
         defer { os_unfair_lock_unlock(&lock) }
         return writeIndex - readIndex
+    }
+
+    var totalRead: Int {
+        os_unfair_lock_lock(&lock)
+        defer { os_unfair_lock_unlock(&lock) }
+        return readIndex
+    }
+
+    var totalWritten: Int {
+        os_unfair_lock_lock(&lock)
+        defer { os_unfair_lock_unlock(&lock) }
+        return writeIndex
     }
 
     func clear() {
