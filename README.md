@@ -36,14 +36,14 @@ Direct mode is in **Settings → General → Playback**. Turn on **Direct output
 <img src="images/settings.jpg" width="520" alt="Settings, General tab. Direct output to DAC is on, and the output device menu has DX5 II selected."/>
 </p>
 
-| | Petrichor | Geosmin, Direct mode off | Geosmin, Direct mode on |
-| --- | --- | --- | --- |
-| Playback | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg) | Same Crescendo path | Core Audio HAL on the device you pick |
-| PCM | Float, mixed with the rest of macOS | Float, mixed with the rest of macOS | Integer samples at the file's rate and bit depth. FLAC, ALAC, WAV, AIFF, CAF, and WavPack (including DXD 32-bit / 384 kHz) stay bit-perfect |
-| DSD | Decoded or converted by the engine | Same | `.dsf`, `.dff`, and stereo **SACD ISO** (uncompressed DSD and DST-compressed DSD64) packed as DoP through DSD256. DSD512 does not play: DoP would need 1.4112 MHz, which Core Audio will not open, and macOS will not release the USB interface used for native DSD |
-| Processing | Gapless, crossfade, ReplayGain, EQ, spatial audio | Same | Those controls are off. Any of them would break a bit-perfect stream or the DoP markers |
-| Output device | The system output | The system output | Any connected output. Nothing is hardcoded to one DAC. Empty choice means the system output |
-| Radio | Crescendo | Crescendo | Direct mode turns off for a stream and comes back for local files |
+| | Normal, Direct off | Direct mode on |
+| --- | --- | --- |
+| Playback | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg), the same path as Petrichor | Core Audio HAL on the device you pick |
+| PCM | Float, mixed with the rest of macOS | Integer samples at the file's rate and bit depth. FLAC, ALAC, WAV, AIFF, CAF, and WavPack (including DXD 32-bit / 384 kHz) stay bit-perfect |
+| DSD | Decoded or converted by the engine | `.dsf`, `.dff`, and stereo **SACD ISO** (uncompressed DSD and DST-compressed DSD64) packed as DoP through DSD256. DSD512 does not play: DoP would need 1.4112 MHz, which Core Audio will not open, and macOS will not release the USB interface used for native DSD |
+| Processing | Gapless, crossfade, ReplayGain, EQ, spatial audio | Those controls are off. Any of them would break a bit-perfect stream or the DoP markers |
+| Output device | The system output | Any connected output. Nothing is hardcoded to one DAC. Empty choice means the system output |
+| Radio | Crescendo | Direct mode turns off for a stream and comes back for local files |
 
 Direct mode hogs the device, switches its rate to the file, and plays through a non-mixable integer stream. Stopping puts that device back into a mixable format and restores the previous default output, so macOS does not abandon the DAC for the built-in speakers.
 
