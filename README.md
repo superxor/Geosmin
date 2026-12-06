@@ -62,7 +62,7 @@ Direct mode was hardware-tested on a **Topping DX5 II** (USB, XMOS XU316). While
 
 CUE sheets were checked too: consecutive tracks on one WavPack image, and the last track of one image into the first track of the next, both spliced gaplessly with the DX5 II left running at 384 kHz. Pause, stop, and playing the same file again were checked on the 44.1 kHz FLAC and the DSD256 file.
 
-DoP packs 16 DSD bits into each 24-bit PCM sample, so the PCM rate is the DSD rate divided by 16. DSD256 (11.2896 MHz) is a 705.6 kHz PCM stream, which is what the DX5 II locked to above. DSD512 (22.5792 MHz) would need a 1.4112 MHz PCM stream. Core Audio's PCM ceiling is 768 kHz, so that stream cannot be opened. The DX5 II has a native USB DSD setting, and Geosmin tries it. On this Mac, `usbaudiod` keeps the interface, the open fails, and `01. IT'S ONLY LOVE.dsf` stops with "needs native USB path". The DAC stays on Core Audio.
+DoP packs 16 DSD bits into each 24-bit PCM sample, so the PCM rate is the DSD rate divided by 16. DSD256 (11.2896 MHz) is a 705.6 kHz PCM stream, which is what the DX5 II locked to above. DSD512 (22.5792 MHz) would need a 1.4112 MHz PCM stream. Core Audio's PCM ceiling is 768 kHz, so that stream cannot be opened.
 
 ## Summary
 
