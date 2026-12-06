@@ -11,6 +11,7 @@ Petrichor's own source code is licensed under the [MIT License](./LICENSE). The 
 | &nbsp;&nbsp;↳ FFmpeg (via CFFmpeg) | LGPL-2.1-or-later | Dynamically linked through CrescendoKit |
 | &nbsp;&nbsp;↳ TagLib | MPL-1.1 | Statically embedded in `Crescendo.xcframework` |
 | **GRDB.swift** | MIT | SQLite database layer (SPM dependency) |
+| **WavPack (`libwavpack`)** | BSD-3-Clause | Lossless WavPack PCM/DSD decoder in `DirectAudio` |
 | **Sparkle** | MIT | App update framework (SPM dependency) |
 | **Sluice** | MIT | Backend service powering the Report a Problem feature |
 | **Data sources** | CC0 / API terms | Online metadata, images, and lyrics |

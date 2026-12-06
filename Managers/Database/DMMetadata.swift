@@ -5,13 +5,33 @@
 // track information into track table.
 //
 
+import DirectAudio
 import Foundation
 import GRDB
 
 extension DatabaseManager {
+    func effectiveFileAttributes(for fileURL: URL) -> (fileSize: Int64?, modDate: Date?) {
+        let locator = TrackSourceLocator.parse(fileURL)
+        let backing = locator.backingURL
+        let backingValues = try? backing.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let size = backingValues?.fileSize.map { Int64($0) }
+        var modDate = backingValues?.contentModificationDate
+        if let cueURL = locator.cueSheetURL,
+           let cueValues = try? cueURL.resourceValues(forKeys: [.contentModificationDateKey]),
+           let cueMod = cueValues.contentModificationDate {
+            if let existing = modDate {
+                modDate = max(existing, cueMod)
+            } else {
+                modDate = cueMod
+            }
+        }
+        return (size, modDate)
+    }
+
     func applyMetadataToTrack(_ track: inout FullTrack, from metadata: TrackMetadata, at fileURL: URL) {
+        let backing = TrackSourceLocator.parse(fileURL).backingURL
         // Core fields
-        track.title = metadata.title?.nilIfEmpty ?? fileURL.deletingPathExtension().lastPathComponent
+        track.title = metadata.title?.nilIfEmpty ?? backing.deletingPathExtension().lastPathComponent
         track.artist = metadata.artist?.nilIfEmpty ?? "Unknown Artist"
         track.album = metadata.album?.nilIfEmpty ?? "Unknown Album"
         track.genre = metadata.genre?.nilIfEmpty ?? "Unknown Genre"
@@ -49,10 +69,9 @@ extension DatabaseManager {
         track.lossless = metadata.lossless
 
         // File properties
-        if let attributes = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) {
-            track.fileSize = attributes.fileSize.map { Int64($0) }
-            track.dateModified = attributes.contentModificationDate
-        }
+        let fileAttrs = effectiveFileAttributes(for: fileURL)
+        track.fileSize = fileAttrs.fileSize
+        track.dateModified = fileAttrs.modDate
 
         // Extended metadata
         track.extendedMetadata = metadata.extended
@@ -468,16 +487,15 @@ extension DatabaseManager {
     func updateFileProperties(_ track: inout FullTrack, at fileURL: URL) -> Bool {
         var hasChanges = false
 
-        if let attributes = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) {
-            if let newFileSize = attributes.fileSize.map({ Int64($0) }), newFileSize != track.fileSize {
-                track.fileSize = newFileSize
-                hasChanges = true
-            }
+        let fileAttrs = effectiveFileAttributes(for: fileURL)
+        if let newFileSize = fileAttrs.fileSize, newFileSize != track.fileSize {
+            track.fileSize = newFileSize
+            hasChanges = true
+        }
 
-            if let newDateModified = attributes.contentModificationDate, newDateModified != track.dateModified {
-                track.dateModified = newDateModified
-                hasChanges = true
-            }
+        if let newDateModified = fileAttrs.modDate, newDateModified != track.dateModified {
+            track.dateModified = newDateModified
+            hasChanges = true
         }
 
         return hasChanges

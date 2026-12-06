@@ -93,7 +93,7 @@ enum MetadataMapping {
             let normalized = codec.lowercased()
             let lossless = [
                 "flac", "alac", "apple lossless", "aiff", "wav", "wave",
-                "pcm", "ape", "wavpack", "tta", "dsf", "dsdiff"
+                "pcm", "ape", "wavpack", "tta", "dsf", "dsdiff", "dsd"
             ]
             if lossless.contains(where: normalized.contains) { return true }
 

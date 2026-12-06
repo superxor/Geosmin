@@ -181,7 +181,7 @@ enum TrackContextMenu {
     
     private static func createRevealInFinderItem(for track: Track) -> ContextMenuItem {
         .button(title: String(localized: "Reveal in Finder"), icon: "finder") {
-            NSWorkspace.shared.selectFile(track.url.path, inFileViewerRootedAtPath: "")
+            NSWorkspace.shared.selectFile(track.backingFileURL.path, inFileViewerRootedAtPath: "")
         }
     }
     

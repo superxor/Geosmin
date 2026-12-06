@@ -36,6 +36,7 @@ public enum AudioPlayerError: Error {
     case seekError
     case invalidState
     case restrictedStreamDestination
+    case directModeRequired(String)
 
     var localizedDescription: String {
         switch self {
@@ -51,6 +52,8 @@ public enum AudioPlayerError: Error {
             return "Invalid player state for this operation"
         case .restrictedStreamDestination:
             return "The stream points to a local or restricted network address"
+        case .directModeRequired(let message):
+            return message
         }
     }
 }

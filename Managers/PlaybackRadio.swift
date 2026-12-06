@@ -378,6 +378,8 @@ extension PlaybackManager {
             let message: String
             if case .restrictedStreamDestination = error {
                 message = String(localized: "This stream points to a local or restricted network address")
+            } else if case .directModeRequired(let reason) = error {
+                message = reason
             } else {
                 message = String(localized: "Playback error: \(error.localizedDescription)")
             }

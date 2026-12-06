@@ -17,6 +17,7 @@
 //
 
 import Crescendo
+import DirectAudio
 import Foundation
 
 final class CrescendoPlaybackBackend: PlaybackBackend {
@@ -81,6 +82,7 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     private let player: CrescendoPlayer
     private var delegateBridge: CrescendoDelegateBridge?
+    private var queuedURLs: [AudioEntryId: URL] = [:]
 
     // Effects state. Crescendo applies all effects as property sets, so there is
     // no graph to build; we keep the user-facing state here and push it down.
@@ -116,6 +118,18 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     // MARK: - Queue
 
     func setQueue(_ entries: [QueueEntry], startingAt index: Int, startPaused: Bool) {
+        queuedURLs = Dictionary(uniqueKeysWithValues: entries.map { ($0.entryId, $0.url) })
+        if entries.indices.contains(index),
+           let reason = Self.directModeRequirementMessage(for: entries[index].url) {
+            let entryId = entries[index].entryId
+            let previous = state
+            onMain { player.stop() }
+            if previous != .stopped {
+                backendDelegate?.backendStateChanged(entryId: entryId, with: .stopped, previous: previous)
+            }
+            backendDelegate?.backendUnexpectedError(entryId: entryId, error: .directModeRequired(reason))
+            return
+        }
         let mapped = entries.map { CrescendoQueueEntry(url: $0.url, entryId: CrescendoEntryId(id: $0.entryId.id)) }
         onMain {
             player.setQueue(mapped, startingAt: index, startPaused: startPaused)
@@ -123,14 +137,17 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     }
 
     func insert(_ entry: QueueEntry, at index: Int) {
+        queuedURLs[entry.entryId] = entry.url
         onMain { player.insert(url: entry.url, entryId: CrescendoEntryId(id: entry.entryId.id), at: index) }
     }
 
     func append(_ entry: QueueEntry) {
+        queuedURLs[entry.entryId] = entry.url
         onMain { player.append(url: entry.url, entryId: CrescendoEntryId(id: entry.entryId.id)) }
     }
 
     func insertNext(_ entry: QueueEntry) {
+        queuedURLs[entry.entryId] = entry.url
         onMain { player.insertNext(url: entry.url, entryId: CrescendoEntryId(id: entry.entryId.id)) }
     }
 
@@ -139,18 +156,39 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     }
 
     func removeQueueEntry(at index: Int) {
-        onMain { _ = player.remove(at: index) }
+        onMain {
+            if player.queue.indices.contains(index) {
+                queuedURLs.removeValue(forKey: AudioEntryId(id: player.queue[index].id.id))
+            }
+            _ = player.remove(at: index)
+        }
     }
 
     func removeQueueEntry(id: AudioEntryId) {
+        queuedURLs.removeValue(forKey: id)
         onMain { _ = player.remove(entryId: CrescendoEntryId(id: id.id)) }
     }
 
     func clearQueue() {
+        queuedURLs.removeAll()
         onMain { player.clearQueue() }
     }
 
     func playQueueEntry(at index: Int, startPaused: Bool) {
+        let target: (entryId: AudioEntryId, url: URL)? = onMain {
+            guard player.queue.indices.contains(index) else { return nil }
+            let entryId = AudioEntryId(id: player.queue[index].id.id)
+            return queuedURLs[entryId].map { (entryId, $0) }
+        }
+        if let target, let reason = Self.directModeRequirementMessage(for: target.url) {
+            let previous = state
+            onMain { player.stop() }
+            if previous != .stopped {
+                backendDelegate?.backendStateChanged(entryId: target.entryId, with: .stopped, previous: previous)
+            }
+            backendDelegate?.backendUnexpectedError(entryId: target.entryId, error: .directModeRequired(reason))
+            return
+        }
         onMain { player.play(at: index, startPaused: startPaused) }
     }
 
@@ -362,8 +400,29 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     }
 
     func handleSkippedEntry(entryId: CrescendoEntryId, url: URL, reason: CrescendoError) {
+        let wrappedId = AudioEntryId(id: entryId.id)
+        if let message = Self.directModeRequirementMessage(for: url) {
+            Logger.warning("Direct mode required for \(url.lastPathComponent)")
+            backendDelegate?.backendUnexpectedError(entryId: wrappedId, error: .directModeRequired(message))
+            return
+        }
         Logger.warning("Crescendo skipped \(url.lastPathComponent): \(reason.localizedDescription)")
-        backendDelegate?.backendDidSkipQueueEntry(entryId: AudioEntryId(id: entryId.id))
+        backendDelegate?.backendDidSkipQueueEntry(entryId: wrappedId)
+    }
+
+    private static func directModeRequirementMessage(for url: URL) -> String? {
+        let locator = TrackSourceLocator.parse(url)
+        switch locator.kind {
+        case .cue:
+            return "CUE sheet tracks require Direct mode. Turn Direct mode on in Settings to play them."
+        case .sacd:
+            return "SACD ISO tracks require Direct mode. Turn Direct mode on in Settings to play them."
+        case .file:
+            if locator.backingURL.pathExtension.lowercased() == "iso" {
+                return "SACD ISO tracks require Direct mode. Turn Direct mode on in Settings to play them."
+            }
+            return nil
+        }
     }
 
     func handleAudioRouteProfile(_ profile: CrescendoAudioRouteProfile) {
