@@ -191,7 +191,8 @@ struct PlayerView: View {
                 track: playbackManager.currentTrack,
                 contextMenuItems: currentTrackContextMenuItems,
                 playlistManager: playlistManager,
-                showTechnicalInfo: showTrackTechnicalInfo
+                showTechnicalInfo: showTrackTechnicalInfo,
+                signalText: playbackManager.signalPath
             )
             .equatable()
         }
@@ -558,11 +559,13 @@ struct PlayerTrackDetailsView: View, Equatable {
     let contextMenuItems: [ContextMenuItem]
     let playlistManager: PlaylistManager
     let showTechnicalInfo: Bool
+    var signalText: String? = nil
 
     static func == (lhs: PlayerTrackDetailsView, rhs: PlayerTrackDetailsView) -> Bool {
         lhs.track?.id == rhs.track?.id &&
         lhs.track?.isFavorite == rhs.track?.isFavorite &&
-        lhs.showTechnicalInfo == rhs.showTechnicalInfo
+        lhs.showTechnicalInfo == rhs.showTechnicalInfo &&
+        lhs.signalText == rhs.signalText
     }
 
     // When the format badges are hidden, the remaining three rows grow slightly
@@ -647,6 +650,9 @@ struct PlayerTrackDetailsView: View, Equatable {
                 }
                 if let channels = track.channelsDisplay {
                     FormatBadge(text: channels)
+                }
+                if let signalText {
+                    FormatBadge(text: signalText)
                 }
             }
         }

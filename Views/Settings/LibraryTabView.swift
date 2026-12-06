@@ -307,7 +307,7 @@ struct LibraryTabView: View {
         infoButton(isPresented: $showFormatsInfo, arrowEdge: .bottom) {
             SupportedFormatsPopover()
         }
-        .help("See which audio formats Petrichor imports")
+        .help("See which audio formats Geosmin imports")
     }
 
     private func infoButton(isPresented: Binding<Bool>, text: String) -> some View {
@@ -476,7 +476,7 @@ struct LibraryTabView: View {
     private func showRestartAlert() {
         let alert = NSAlert()
         alert.messageText = String(localized: "Restart Required")
-        alert.informativeText = String(localized: "App preferences have been reset. Please restart Petrichor for changes to take full effect.")
+        alert.informativeText = String(localized: "App preferences have been reset. Please restart Geosmin for changes to take full effect.")
         alert.alertStyle = .informational
         alert.addButton(withTitle: String(localized: "Quit Now"))
         alert.addButton(withTitle: String(localized: "Later"))

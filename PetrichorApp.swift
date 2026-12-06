@@ -133,7 +133,7 @@ extension PetrichorApp {
                 object: nil
             )
         } label: {
-            Text("About Petrichor")
+            Text("About Geosmin")
         }
     }
     
@@ -588,7 +588,7 @@ extension PetrichorApp {
                 NSWorkspace.shared.open(url)
             }
         } label: {
-            Text("Petrichor User Guide")
+            Text("Geosmin User Guide")
         }
         .keyboardShortcut("?", modifiers: .command)
     }

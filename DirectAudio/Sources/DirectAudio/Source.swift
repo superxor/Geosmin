@@ -1,0 +1,393 @@
+import AudioToolbox
+import Foundation
+
+public struct DirectSignal: Equatable {
+    public let sampleRate: Double
+    public let channels: Int
+    public let bitDepth: Int
+    public let bitPerfect: Bool
+    /// pcm, dop, or native
+    public let transport: String
+    public let dsdRate: Int?
+    public var summary: String {
+        if transport == "dop", let dsdRate {
+            return "DSD\(dsdRate / 44100) via DoP at \(Self.rate(sampleRate)), bit-perfect"
+        }
+        if transport == "native", let dsdRate {
+            return "DSD\(dsdRate / 44100) native USB, bit-perfect"
+        }
+        let quality = bitPerfect ? "bit-perfect" : "not bit-perfect"
+        return "\(Self.rate(sampleRate)) / \(bitDepth)-bit, \(quality)"
+    }
+
+    public func matches(_ other: DirectSignal?) -> Bool {
+        guard let other else { return false }
+        return sampleRate == other.sampleRate && bitDepth == other.bitDepth && transport == other.transport && channels == other.channels
+    }
+
+    private static func rate(_ hz: Double) -> String {
+        if hz >= 1000 { return String(format: "%.1f kHz", hz / 1000).replacingOccurrences(of: ".0 kHz", with: " kHz") }
+        return "\(Int(hz)) Hz"
+    }
+}
+
+public enum DirectDecode {
+    /// First decoded PCM frames, interleaved, right-aligned. For checking a file
+    /// against an independent decoder.
+    public static func pcmWords(_ url: URL, frames: Int) throws -> [Int32] {
+        let source = try AudioSource.open(url)
+        let buffer = UnsafeMutablePointer<Int32>.allocate(capacity: max(frames, 1) * 2)
+        defer { buffer.deallocate() }
+        let count = source.readPCM(buffer, frames: frames)
+        return (0..<(count * 2)).map { buffer[$0] }
+    }
+}
+
+public struct DirectFailure: Error, CustomStringConvertible {
+    public let message: String
+    public init(message: String) { self.message = message }
+    public var description: String { message }
+}
+
+protocol SampleSource: AnyObject {
+    var signal: DirectSignal { get }
+    var duration: Double { get }
+    var position: Double { get }
+    func readPCM(_ destination: UnsafeMutablePointer<Int32>, frames: Int) -> Int
+    func readDSD(left: UnsafeMutablePointer<UInt8>, right: UnsafeMutablePointer<UInt8>, count: Int) -> Int
+    func seek(to seconds: Double) -> Bool
+}
+
+enum AudioSource {
+    static func open(_ url: URL) throws -> SampleSource {
+        let ext = url.pathExtension.lowercased()
+        if ext == "dsf" || ext == "dff" { return try DSDSource(url: url) }
+        let ffmpegOnly: Set<String> = ["ape", "wv", "tak", "tta", "wma", "shn", "mpc", "mka", "dts", "ac3", "eac3", "amr", "awb", "spx"]
+        if ffmpegOnly.contains(ext) {
+            throw DirectFailure(message: "Direct mode can't decode .\(ext). Turn Direct mode off to play it.")
+        }
+        return try PCMSource(url: url)
+    }
+}
+
+private let bitReverse: [UInt8] = {
+    (0...255).map { value in
+        var input = UInt8(value)
+        var reversed: UInt8 = 0
+        for _ in 0..<8 {
+            reversed = (reversed << 1) | (input & 1)
+            input >>= 1
+        }
+        return reversed
+    }
+}()
+
+final class PCMSource: SampleSource {
+    let signal: DirectSignal
+    let duration: Double
+    private(set) var position: Double = 0
+    private let file: ExtAudioFileRef
+    private let channels: Int
+    private let bits: Int
+    private var clientIsWide24 = false
+
+    init(url: URL) throws {
+        var opened: ExtAudioFileRef?
+        let status = ExtAudioFileOpenURL(url as CFURL, &opened)
+        guard status == noErr, let opened else {
+            throw DirectFailure(message: "Direct mode can't open \(url.lastPathComponent). Turn Direct mode off to play it.")
+        }
+        file = opened
+        var fileFormat = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        guard ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileDataFormat, &size, &fileFormat) == noErr else {
+            throw DirectFailure(message: "Couldn't read the format of \(url.lastPathComponent)")
+        }
+        let rate = fileFormat.mSampleRate
+        guard rate > 0 else { throw DirectFailure(message: "\(url.lastPathComponent) has no sample rate") }
+        channels = max(Int(fileFormat.mChannelsPerFrame), 1)
+        let sourceBits = Self.sourceBitDepth(file) ?? Int(fileFormat.mBitsPerChannel)
+        let losslessIDs: Set<AudioFormatID> = [kAudioFormatLinearPCM, kAudioFormatFLAC, kAudioFormatAppleLossless]
+        let bitPerfect = losslessIDs.contains(fileFormat.mFormatID)
+        bits = bitPerfect ? (sourceBits >= 32 ? 32 : sourceBits > 16 ? 24 : 16) : 16
+        var frames = Int64(0)
+        var frameSize = UInt32(MemoryLayout<Int64>.size)
+        ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileLengthFrames, &frameSize, &frames)
+        duration = frames > 0 ? Double(frames) / rate : 0
+
+        let wide24 = bits == 24
+        var client = AudioStreamBasicDescription(
+            mSampleRate: rate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | (wide24 ? kAudioFormatFlagIsAlignedHigh : kAudioFormatFlagIsPacked),
+            mBytesPerPacket: UInt32((wide24 ? 4 : bits / 8) * channels),
+            mFramesPerPacket: 1,
+            mBytesPerFrame: UInt32((wide24 ? 4 : bits / 8) * channels),
+            mChannelsPerFrame: UInt32(channels),
+            mBitsPerChannel: UInt32(bits),
+            mReserved: 0
+        )
+        clientIsWide24 = wide24
+        let set = ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout<AudioStreamBasicDescription>.size), &client)
+        guard set == noErr else {
+            throw DirectFailure(message: "Couldn't decode \(url.lastPathComponent) without converting it")
+        }
+        signal = DirectSignal(sampleRate: rate, channels: min(channels, 2), bitDepth: bits, bitPerfect: bitPerfect, transport: "pcm", dsdRate: nil)
+    }
+
+    deinit { ExtAudioFileDispose(file) }
+
+    func readPCM(_ destination: UnsafeMutablePointer<Int32>, frames: Int) -> Int {
+        let bytesPerFrame = (clientIsWide24 ? 4 : bits / 8) * channels
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: frames * bytesPerFrame, alignment: 16)
+        defer { raw.deallocate() }
+        var buffer = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(frames * bytesPerFrame), mData: raw)
+        var list = AudioBufferList(mNumberBuffers: 1, mBuffers: buffer)
+        var count = UInt32(frames)
+        guard ExtAudioFileRead(file, &count, &list) == noErr, count > 0 else { return 0 }
+        let n = Int(count)
+        let stride = clientIsWide24 ? 4 : max(bits / 8, 1)
+        for frame in 0..<n {
+            let base = frame * channels * stride
+            destination[frame * 2] = load(raw, base)
+            destination[frame * 2 + 1] = channels > 1 ? load(raw, base + stride) : destination[frame * 2]
+        }
+        position += Double(n) / signal.sampleRate
+        return n
+    }
+
+    private func load(_ raw: UnsafeMutableRawPointer, _ offset: Int) -> Int32 {
+        if bits == 16 {
+            return Int32(raw.loadUnaligned(fromByteOffset: offset, as: Int16.self))
+        }
+        if bits == 24 {
+            let word = raw.loadUnaligned(fromByteOffset: offset, as: Int32.self)
+            return clientIsWide24 ? word >> 8 : word
+        }
+        return raw.loadUnaligned(fromByteOffset: offset, as: Int32.self)
+    }
+
+    func readDSD(left: UnsafeMutablePointer<UInt8>, right: UnsafeMutablePointer<UInt8>, count: Int) -> Int { 0 }
+
+    private static func sourceBitDepth(_ file: ExtAudioFileRef) -> Int? {
+        var audioFile: AudioFileID?
+        var size = UInt32(MemoryLayout<AudioFileID>.size)
+        guard ExtAudioFileGetProperty(file, kExtAudioFileProperty_AudioFile, &size, &audioFile) == noErr, let audioFile else { return nil }
+        var depth: UInt32 = 0
+        size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioFileGetProperty(audioFile, kAudioFilePropertySourceBitDepth, &size, &depth) == noErr, depth > 0 else { return nil }
+        return Int(depth)
+    }
+
+    func seek(to seconds: Double) -> Bool {
+        let frame = Int64(max(0, seconds) * signal.sampleRate)
+        guard ExtAudioFileSeek(file, frame) == noErr else { return false }
+        var tell: Int64 = 0
+        ExtAudioFileTell(file, &tell)
+        if abs(tell - frame) > 1 {
+            fputs("seek asked \(frame) landed \(tell)\n", stderr)
+        }
+        position = Double(frame) / signal.sampleRate
+        return true
+    }
+}
+
+final class DSDSource: SampleSource {
+    let signal: DirectSignal
+    let duration: Double
+    private(set) var position: Double = 0
+    private let handle: FileHandle
+    private let dsdRate: Int
+    private let blockSize: Int
+    private let dataStart: UInt64
+    private let validBytes: Int
+    private let interleaved: Bool
+    private let reverseBits: Bool
+    private var byteCursor: Int = 0
+    private var leftBlock = Data()
+    private var rightBlock = Data()
+    private var loadedBlock = -1
+
+    init(url: URL) throws {
+        if url.pathExtension.lowercased() == "dff" {
+            let parsed = try Self.parseDFF(url)
+            handle = parsed.handle
+            dsdRate = parsed.rate
+            blockSize = 4096
+            dataStart = parsed.dataStart
+            validBytes = parsed.validBytes
+            interleaved = true
+            reverseBits = false
+        } else {
+            let parsed = try Self.parseDSF(url)
+            handle = parsed.handle
+            dsdRate = parsed.rate
+            blockSize = parsed.blockSize
+            dataStart = parsed.dataStart
+            validBytes = parsed.validBytes
+            interleaved = false
+            reverseBits = true
+        }
+        let carrier = Double(dsdRate) / 16
+        let native = carrier > 768_000
+        signal = DirectSignal(
+            sampleRate: native ? Double(dsdRate) / 32 : carrier,
+            channels: 2,
+            bitDepth: native ? 32 : 24,
+            bitPerfect: true,
+            transport: native ? "native" : "dop",
+            dsdRate: dsdRate
+        )
+        duration = Double(validBytes * 8) / Double(dsdRate)
+    }
+
+    func readPCM(_ destination: UnsafeMutablePointer<Int32>, frames: Int) -> Int { 0 }
+
+    func readDSD(left: UnsafeMutablePointer<UInt8>, right: UnsafeMutablePointer<UInt8>, count: Int) -> Int {
+        if interleaved {
+            let available = max(0, validBytes - byteCursor)
+            let n = min(count, available)
+            guard n > 0 else { return 0 }
+            try? handle.seek(toOffset: dataStart + UInt64(byteCursor * 2))
+            let data = handle.readData(ofLength: n * 2)
+            let pairs = data.count / 2
+            for i in 0..<pairs {
+                left[i] = data[i * 2]
+                right[i] = data[i * 2 + 1]
+            }
+            byteCursor += pairs
+            position = Double(byteCursor * 8) / Double(dsdRate)
+            return pairs
+        }
+        var produced = 0
+        while produced < count && byteCursor < validBytes {
+            loadBlock(byteCursor / blockSize)
+            let start = byteCursor % blockSize
+            let n = min(count - produced, blockSize - start, validBytes - byteCursor)
+            for i in 0..<n {
+                let leftByte = start + i < leftBlock.count ? leftBlock[start + i] : 0
+                let rightByte = start + i < rightBlock.count ? rightBlock[start + i] : 0
+                if reverseBits {
+                    left[produced + i] = bitReverse[Int(leftByte)]
+                    right[produced + i] = bitReverse[Int(rightByte)]
+                } else {
+                    left[produced + i] = leftByte
+                    right[produced + i] = rightByte
+                }
+            }
+            produced += n
+            byteCursor += n
+        }
+        position = Double(byteCursor * 8) / Double(dsdRate)
+        return produced
+    }
+
+    func seek(to seconds: Double) -> Bool {
+        var byte = Int(max(0, seconds) * Double(dsdRate) / 8)
+        byte = min(byte, validBytes)
+        let align = signal.transport == "native" ? 4 : 2
+        byteCursor = byte - (byte % align)
+        position = Double(byteCursor * 8) / Double(dsdRate)
+        return true
+    }
+
+    private func loadBlock(_ block: Int) {
+        guard block != loadedBlock else { return }
+        loadedBlock = block
+        if interleaved {
+            let offset = dataStart + UInt64(block * blockSize * 2)
+            try? handle.seek(toOffset: offset)
+            let data = handle.readData(ofLength: blockSize * 2)
+            var left = Data(count: blockSize)
+            var right = Data(count: blockSize)
+            for i in 0..<min(blockSize, data.count / 2) {
+                left[i] = data[i * 2]
+                right[i] = data[i * 2 + 1]
+            }
+            leftBlock = left
+            rightBlock = right
+        } else {
+            let offset = dataStart + UInt64(block * blockSize * 2)
+            try? handle.seek(toOffset: offset)
+            leftBlock = handle.readData(ofLength: blockSize)
+            rightBlock = handle.readData(ofLength: blockSize)
+        }
+    }
+
+    private struct Parsed {
+        let handle: FileHandle
+        let rate: Int
+        let blockSize: Int
+        let dataStart: UInt64
+        let validBytes: Int
+    }
+
+    private static func parseDSF(_ url: URL) throws -> Parsed {
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            throw DirectFailure(message: "Couldn't open \(url.lastPathComponent)")
+        }
+        let header = handle.readData(ofLength: 96)
+        guard header.count >= 96, header.prefix(4) == Data("DSD ".utf8) else {
+            throw DirectFailure(message: "\(url.lastPathComponent) is not a DSF file")
+        }
+        let channels = Int(header.subdata(in: 52..<56).withUnsafeBytes { $0.load(as: UInt32.self) })
+        let rate = Int(header.subdata(in: 56..<60).withUnsafeBytes { $0.load(as: UInt32.self) })
+        let samples = header.subdata(in: 64..<72).withUnsafeBytes { $0.load(as: UInt64.self) }
+        let block = Int(header.subdata(in: 72..<76).withUnsafeBytes { $0.load(as: UInt32.self) })
+        guard channels == 2, rate > 0, block > 0 else {
+            throw DirectFailure(message: "\(url.lastPathComponent) is not stereo DSD")
+        }
+        guard header.subdata(in: 80..<84) == Data("data".utf8) else {
+            throw DirectFailure(message: "\(url.lastPathComponent) has no DSD data chunk")
+        }
+        // "data" id at 80, 8-byte size at 84, samples begin at 92.
+        return Parsed(handle: handle, rate: rate, blockSize: block, dataStart: 92, validBytes: Int(samples / 8))
+    }
+
+    private static func parseDFF(_ url: URL) throws -> Parsed {
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            throw DirectFailure(message: "Couldn't open \(url.lastPathComponent)")
+        }
+        let form = handle.readData(ofLength: 16)
+        guard form.count >= 16, form.prefix(4) == Data("FRM8".utf8), form.subdata(in: 12..<16) == Data("DSD ".utf8) else {
+            throw DirectFailure(message: "\(url.lastPathComponent) is not a DSDIFF file")
+        }
+        var rate = 0
+        var dataStart: UInt64 = 0
+        var dataBytes = 0
+        while true {
+            let chunk = handle.readData(ofLength: 12)
+            guard chunk.count == 12 else { break }
+            let id = String(data: chunk.prefix(4), encoding: .ascii) ?? ""
+            let size = chunk.subdata(in: 4..<12).withUnsafeBytes { UInt64(bigEndian: $0.load(as: UInt64.self)) }
+            let start = handle.offsetInFile
+            if id == "PROP" {
+                let body = handle.readData(ofLength: Int(size))
+                if let text = String(data: body, encoding: .ascii), text.contains("DST ") {
+                    throw DirectFailure(message: "\(url.lastPathComponent) is DST-compressed DSD, which Direct mode does not play")
+                }
+                var cursor = 4
+                while cursor + 12 <= body.count {
+                    let child = String(data: body.subdata(in: cursor..<cursor + 4), encoding: .ascii) ?? ""
+                    let childSize = body.subdata(in: cursor + 4..<cursor + 12).withUnsafeBytes { UInt64(bigEndian: $0.load(as: UInt64.self)) }
+                    if child == "FS  ", cursor + 16 <= body.count {
+                        rate = Int(body.subdata(in: cursor + 12..<cursor + 16).withUnsafeBytes { UInt32(bigEndian: $0.load(as: UInt32.self)) })
+                    }
+                    cursor += 12 + Int(childSize) + (childSize % 2 == 1 ? 1 : 0)
+                }
+            } else if id == "DST " {
+                throw DirectFailure(message: "\(url.lastPathComponent) is DST-compressed DSD, which Direct mode does not play")
+            } else if id == "DSD " {
+                dataStart = start
+                dataBytes = Int(size)
+                break
+            } else {
+                try? handle.seek(toOffset: start + size + (size % 2 == 1 ? 1 : 0))
+            }
+        }
+        guard rate > 0, dataBytes > 0 else {
+            throw DirectFailure(message: "\(url.lastPathComponent) has no uncompressed DSD audio")
+        }
+        return Parsed(handle: handle, rate: rate, blockSize: 4096, dataStart: dataStart, validBytes: dataBytes / 2)
+    }
+}

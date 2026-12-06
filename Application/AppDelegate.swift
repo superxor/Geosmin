@@ -120,7 +120,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         Logger.installCrashHandler()
         
         // Log startup information
-        Logger.info("Petrichor starting up...")
+        Logger.info("Geosmin starting up...")
         Logger.info("Log file location: \(Logger.logFileURL?.path ?? "unknown")")
         
         // For debug builds, you might want more verbose logging
@@ -430,7 +430,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             "closeToMenubar": true,
             "startAtLogin": false,
             "hideDuplicateTracks": true,
-            "automaticUpdatesEnabled": true,
+            "automaticUpdatesEnabled": false,
             "autoScanInterval": "every60Minutes",
             "colorMode": "Auto",
             "showFoldersTab": false,
@@ -447,7 +447,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             "crossfadeDuration": 3.0,
             "replayGainEnabled": false,
             "replayGainMode": "auto",
-            "replayGainPreamp": 0.0
+            "replayGainPreamp": 0.0,
+            "directOutputEnabled": false,
+            "directOutputDeviceName": ""
         ]
 
         UserDefaults.standard.register(defaults: defaults)

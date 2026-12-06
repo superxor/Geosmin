@@ -335,19 +335,51 @@ public class PlaybackEngine: NSObject {
     }
 
     public func playStream(url: URL, entryId: AudioEntryId) {
+        if preferDirect {
+            switchBackend(direct: false)
+            radioOverride = true
+        }
         backend.playStream(url: url, entryId: entryId)
+    }
+
+    /// What the DAC is actually receiving, for example "DSD256 via DoP at 705.6 kHz, bit-perfect".
+    public var signalDescription: String? {
+        backend.currentStreamFormat?.codec
+    }
+
+    public var usesDirectOutput: Bool { backend is DirectPlaybackBackend }
+
+    /// Swaps the whole session between Crescendo and the direct DAC path.
+    public func reload(direct: Bool) {
+        let level = volume
+        backend.stop()
+        preferDirect = direct
+        radioOverride = false
+        UserDefaults.standard.set(direct, forKey: DirectPlaybackBackend.enabledKey)
+        switchBackend(direct: direct)
+        volume = level
     }
 
     // MARK: - Private Properties
 
-    private let backend: PlaybackBackend
+    private var backend: PlaybackBackend
+    private var preferDirect: Bool
+    private var radioOverride = false
 
     // MARK: - Initialization
 
     override public init() {
-        self.backend = CrescendoPlaybackBackend()
+        let direct = UserDefaults.standard.bool(forKey: DirectPlaybackBackend.enabledKey)
+        self.preferDirect = direct
+        self.backend = direct ? DirectPlaybackBackend() : CrescendoPlaybackBackend()
         super.init()
         self.backend.backendDelegate = self
+    }
+
+    private func switchBackend(direct: Bool) {
+        backend.stop()
+        backend = direct ? DirectPlaybackBackend() : CrescendoPlaybackBackend()
+        backend.backendDelegate = self
     }
 
     // MARK: - Playback Control
@@ -371,6 +403,10 @@ public class PlaybackEngine: NSObject {
     }
 
     public func setQueue(_ entries: [QueueEntry], startingAt index: Int, startPaused: Bool = false) {
+        if preferDirect && radioOverride {
+            radioOverride = false
+            switchBackend(direct: true)
+        }
         backend.setQueue(entries, startingAt: index, startPaused: startPaused)
     }
 

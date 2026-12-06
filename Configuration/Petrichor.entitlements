@@ -11,5 +11,7 @@
 	<array>
 		<string>com.apple.audioanalyticsd</string>
 	</array>
+	<key>com.apple.security.device.usb</key>
+	<true/>
 </dict>
 </plist>

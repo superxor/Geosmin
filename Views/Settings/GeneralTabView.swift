@@ -1,3 +1,4 @@
+import DirectAudio
 import SwiftUI
 import Sparkle
 
@@ -30,7 +31,25 @@ struct GeneralTabView: View {
     private var hideDuplicateTracks: Bool = true
     
     @AppStorage("automaticUpdatesEnabled")
-    private var automaticUpdatesEnabled = true
+    private var automaticUpdatesEnabled = false
+
+    @AppStorage("directOutputEnabled")
+    private var directOutputEnabled = false
+
+    @AppStorage("directOutputDeviceName")
+    private var directDeviceName = ""
+
+    @State private var outputDevices: [String] = []
+
+    private var directOutputBinding: Binding<Bool> {
+        Binding(
+            get: { directOutputEnabled },
+            set: { enabled in
+                directOutputEnabled = enabled
+                playbackManager.setDirectOutputEnabled(enabled)
+            }
+        )
+    }
 
     var body: some View {
         Form {
@@ -65,28 +84,46 @@ struct GeneralTabView: View {
             }
 
             Section("Playback") {
+                Toggle("Direct output to DAC", isOn: directOutputBinding)
+                    .help("Sends integer PCM and DSD-over-PCM straight to the DAC at the file's sample rate. EQ, crossfade, ReplayGain and software volume stay off, because they would change the bits.")
+                if directOutputEnabled {
+                    Picker("Output device", selection: $directDeviceName) {
+                        Text("System output").tag("")
+                        ForEach(outputDevices, id: \.self) { name in
+                            Text(name).tag(name)
+                        }
+                    }
+                    if let signal = playbackManager.signalPath {
+                        Text(signal)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Toggle("Crossfade tracks", isOn: $crossfadeEnabled)
+                    .disabled(directOutputEnabled)
                     .help("Fades one track out as the next fades in")
                     .onChange(of: crossfadeEnabled) { _, newValue in
                         playbackManager.setCrossfadeEnabled(newValue)
                     }
 
                 crossfadeDurationRow
-                    .disabled(!crossfadeEnabled)
+                    .disabled(!crossfadeEnabled || directOutputEnabled)
                     .padding(.leading, dependentIndent)
 
                 Toggle("Normalize volume (ReplayGain)", isOn: $replayGainEnabled)
+                    .disabled(directOutputEnabled)
                     .help("Evens out loudness differences using the gain tagged in each file")
                     .onChange(of: replayGainEnabled) { _, newValue in
                         playbackManager.setReplayGainEnabled(newValue)
                     }
 
                 replayGainSourceRow
-                    .disabled(!replayGainEnabled)
+                    .disabled(!replayGainEnabled || directOutputEnabled)
                     .padding(.leading, dependentIndent)
 
                 replayGainPreampRow
-                    .disabled(!replayGainEnabled)
+                    .disabled(!replayGainEnabled || directOutputEnabled)
                     .padding(.leading, dependentIndent)
             }
         }
@@ -94,6 +131,7 @@ struct GeneralTabView: View {
         .scrollDisabled(true)
         .padding(5)
         .onAppear {
+            outputDevices = DirectOutput.outputDeviceNames()
             crossfadeEnabled = playbackManager.isCrossfadeEnabled()
 
             let storedDuration = playbackManager.getCrossfadeDuration()

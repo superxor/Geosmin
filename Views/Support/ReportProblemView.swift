@@ -303,7 +303,7 @@ struct ReportProblemView: View {
             symbol: "checkmark.circle.fill",
             tint: .green,
             title: "Report sent",
-            message: "Thanks for helping improve Petrichor. If we need more detail, we'll reach out to the email you provided."
+            message: "Thanks for helping improve Geosmin. If we need more detail, we'll reach out to the email you provided."
         ) {
             Text("Reference: \(reportId)")
                 .font(.caption.monospaced())

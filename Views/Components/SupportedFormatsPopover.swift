@@ -47,7 +47,7 @@ struct SupportedFormatsPopover: View {
             Text("Supported Formats")
                 .font(.headline)
 
-            Text("Petrichor imports and plays \(extensionCount) file types")
+            Text("Geosmin imports and plays \(extensionCount) file types")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }

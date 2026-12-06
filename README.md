@@ -1,8 +1,8 @@
-<img width="170" src=".github/assets/DefaultAppIcon.png" alt="Petrichor App Icon" align="left"/>
+<img width="170" src=".github/assets/DefaultAppIcon.png" alt="Geosmin App Icon" align="left"/>
 
 <div>
-<h3>Petrichor</h3>
-<p>An offline music player for macOS</p>
+<h3>Geosmin</h3>
+<p>An offline music player for macOS, by superxor</p>
 <a href="https://github.com/kushalpandya/Petrichor/releases/latest"><img src=".github/assets/macos_download.png" width="140" alt="Download for macOS"/></a>
 </div>
 

@@ -43,7 +43,7 @@
     <key>LSMinimumSystemVersion</key>
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>NSHumanReadableCopyright</key>
-    <string>© 2025-2026 Kushal Sunil Pandya</string>
+    <string>© 2026 superxor</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
@@ -58,14 +58,11 @@
     </dict>
 
     <!-- Sparkle Configuration -->
-    <key>SUPublicEDKey</key>
-    <string>YPobXg0pi8vxrnsOk3ApMu2QF46GSFW68vwXjzuNEz4=</string>
-    <key>SUFeedURL</key>
-    <string>https://kushalpandya.github.io/Petrichor/appcast.xml</string>
+    <!-- Sparkle is off in this fork so it cannot install Petrichor's releases. -->
     <key>SUEnableAutomaticChecks</key>
-    <true/>
+    <false/>
     <key>SUEnableInstallerLauncherService</key>
-    <true/>
+    <false/>
     
     <!--  Last.fm Scrobble  -->
     <key>LASTFM_API_KEY</key>

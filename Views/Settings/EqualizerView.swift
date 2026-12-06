@@ -12,17 +12,27 @@ struct EqualizerView: View {
     @State private var customGains: [Float] = Array(repeating: 0.0, count: 10)
     @State private var preampGain: Float = 0.0
 
+    @AppStorage("directOutputEnabled")
+    private var directOutputEnabled = false
+
     // MARK: - Constants
 
     private let frequencies = EqualizerFrequency.allCases
 
     var body: some View {
         VStack(spacing: 20) {
+            if directOutputEnabled {
+                Text("Direct output is on, so the equalizer and stereo widening are bypassed. The bits going to the DAC are the file's bits.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             topControlsRow
+                .disabled(directOutputEnabled)
             
             eqSlidersSection
-                .disabled(!isEnabled)
-                .opacity(isEnabled ? 1.0 : 0.5)
+                .disabled(!isEnabled || directOutputEnabled)
+                .opacity(isEnabled && !directOutputEnabled ? 1.0 : 0.5)
         }
         .padding(20)
         .frame(width: 500, height: 300)

@@ -10,7 +10,7 @@
 //
 // Parameterized phrases (e.g. "Play <artist>") match fairly literally, so each
 // content intent donates a few natural variants. `\(.applicationName)` resolves
-// to the app's display name - "Petrichor Dev" in Debug, "Petrichor" in Release.
+// to the app's display name - "Geosmin Dev" in Debug, "Geosmin" in Release.
 //
 
 import AppIntents

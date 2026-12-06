@@ -83,6 +83,8 @@ class PlaybackManager: NSObject, ObservableObject {
     @Published var isBuffering = false
     /// Cached, not read on demand: the player bar's equality checks run every render.
     @Published var streamFormat: StreamFormat?
+    /// Direct-mode signal path, for example "96 kHz / 24-bit, bit-perfect".
+    @Published var signalPath: String?
 
     static let stationPlayThreshold: TimeInterval = 180
     /// The engine reports no error for a host that connects but never sends audio, so without this CONNECTING animates forever.
@@ -336,6 +338,18 @@ class PlaybackManager: NSObject, ObservableObject {
         currentTime = 0
         isPlaying = false
         pendingPlayOnRestore = false
+        signalPath = nil
+    }
+
+    /// Switches the whole playback session between the system engine and the
+    /// direct DAC path. The queue is cleared; press play again afterwards.
+    func setDirectOutputEnabled(_ enabled: Bool) {
+        stop()
+        audioPlayer.reload(direct: enabled)
+        audioPlayer.volume = volume
+        if !enabled {
+            restoreAudioEffectsSettings()
+        }
     }
     
     func seekTo(time: Double) {
@@ -822,6 +836,7 @@ extension PlaybackManager: AudioPlayerDelegate {
                 Logger.warning("Started an entry the mirror cannot name: \(entryId.id)")
             }
             self.currentTime = self.audioPlayer.currentPlaybackProgress
+            self.signalPath = self.audioPlayer.signalDescription
             Logger.info("Track started playing: \(entryId.id)")
         }
     }

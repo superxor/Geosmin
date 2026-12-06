@@ -69,6 +69,10 @@ struct AboutTabView: View {
                 .font(.body)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
+
+            Text(About.author)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
         }
     }
 
