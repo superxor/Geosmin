@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "550F4A0D2DB45B1A005F794E"
-               BuildableName = "Petrichor.app"
-               BlueprintName = "Petrichor"
-               ReferencedContainer = "container:Petrichor.xcodeproj">
+               BuildableName = "Geosmin Dev.app"
+               BlueprintName = "Geosmin"
+               ReferencedContainer = "container:Geosmin.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -45,9 +45,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "550F4A0D2DB45B1A005F794E"
-            BuildableName = "Petrichor.app"
-            BlueprintName = "Petrichor"
-            ReferencedContainer = "container:Petrichor.xcodeproj">
+            BuildableName = "Geosmin Dev.app"
+            BlueprintName = "Geosmin"
+            ReferencedContainer = "container:Geosmin.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -62,9 +62,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "550F4A0D2DB45B1A005F794E"
-            BuildableName = "Petrichor.app"
-            BlueprintName = "Petrichor"
-            ReferencedContainer = "container:Petrichor.xcodeproj">
+            BuildableName = "Geosmin Dev.app"
+            BlueprintName = "Geosmin"
+            ReferencedContainer = "container:Geosmin.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

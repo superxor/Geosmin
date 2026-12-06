@@ -3,7 +3,8 @@ import Security
 
 enum KeychainManager {
     enum Keys {
-        static let lastfmSessionKey = "org.Petrichor.lastfm.sessionKey"
+        static let lastfmSessionKey = "local.geosmin.lastfm.sessionKey"
+        static let legacyLastfmSessionKey = "org.Petrichor.lastfm.sessionKey"
     }
     
     // MARK: - Save

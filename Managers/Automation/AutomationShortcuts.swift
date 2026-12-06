@@ -15,7 +15,7 @@
 
 import AppIntents
 
-struct PetrichorShortcuts: AppShortcutsProvider {
+struct GeosminShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: PlayPauseIntent(),

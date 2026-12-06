@@ -1,8 +1,8 @@
 # License & Acknowledgements
 
-Petrichor's own source code is licensed under the MIT License. The app also relies on open source software and third-party services; this document contains the required notices for those components.
+Geosmin is licensed under the MIT License. It includes Petrichor by Kushal Pandya (copyright 2025–2026) and changes by superxor (copyright 2026). The app also relies on open source software and third-party services; this document contains the required notices for those components.
 
-[View this document on GitHub](https://github.com/kushalpandya/Petrichor/blob/main/ACKNOWLEDGEMENTS.md)
+[View this document on GitHub](https://github.com/superxor/Geosmin/blob/main/ACKNOWLEDGEMENTS.md)
 
 ---
 
@@ -10,12 +10,12 @@ Petrichor's own source code is licensed under the MIT License. The app also reli
 
 ### CrescendoKit
 
-Petrichor's playback engine and its scan-time metadata reader are provided by Crescendo, distributed as dynamically linked, embedded frameworks. Core Crescendo is proprietary software.
+Geosmin's playback engine and its scan-time metadata reader are provided by Crescendo, distributed as dynamically linked, embedded frameworks. Core Crescendo is proprietary software.
 
 - [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) - Proprietary (binary distribution)
 - Copyright (c) Kushal Pandya
 
-CrescendoKit ships two open source components. Neither extends to Petrichor's MIT-licensed source code, since Petrichor links both frameworks dynamically and compiles neither into its own binary.
+CrescendoKit ships two open source components. Neither extends to Geosmin's MIT-licensed source code, since Geosmin links both frameworks dynamically and compiles neither into its own binary.
 
 - [FFmpeg](https://ffmpeg.org/) (via CFFmpeg) - LGPL-2.1-or-later, its own dynamically linked framework, built LGPL-only and replaceable per LGPL section 6
 - [TagLib](https://taglib.org/) - MPL-1.1 (elected from dual MPL-1.1 / LGPL-2.1), used to read audio file metadata. Linked statically into `Crescendo.xcframework`, so that framework is a mixed-license artifact: the MPL's file-level copyleft covers TagLib's own unmodified sources, not the proprietary Crescendo code beside them. `COPYING.MPL` and `TagLib-NOTICE.txt` ship inside the framework.

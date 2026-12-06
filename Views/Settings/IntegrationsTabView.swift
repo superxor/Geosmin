@@ -264,6 +264,7 @@ struct IntegrationsTabView: View {
 
         // Clear session from Keychain
         KeychainManager.delete(key: KeychainManager.Keys.lastfmSessionKey)
+        KeychainManager.delete(key: KeychainManager.Keys.legacyLastfmSessionKey)
 
         Logger.info("Disconnected from Last.fm")
         NotificationManager.shared.addMessage(.info, String(localized: "Disconnected from Last.fm"))

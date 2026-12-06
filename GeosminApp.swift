@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct PetrichorApp: App {
+struct GeosminApp: App {
     @StateObject private var appCoordinator: AppCoordinator
     @NSApplicationDelegateAdaptor(AppDelegate.self)
     var appDelegate
@@ -105,7 +105,7 @@ struct PetrichorApp: App {
     }
 }
 
-extension PetrichorApp {
+extension GeosminApp {
     // MARK: - App Menu Commands
     
     @CommandsBuilder
@@ -158,7 +158,7 @@ extension PetrichorApp {
             Text("Check for Updates...")
         }
         // Dev builds don't run the updater, so leave the item visible but inert
-        .disabled(!AppInfo.isProductionBuild)
+        .disabled(!AppInfo.updatesConfigured)
     }
     
     // MARK: - File Menu Commands

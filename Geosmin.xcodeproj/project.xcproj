@@ -36,22 +36,22 @@
     },
   ],
   "files": [
-    { "kind": "folder", "path": "Application", "target-membership": [ "Petrichor" ] },
-    { "kind": "folder", "path": "Managers", "target-membership": [ "Petrichor" ] },
-    { "kind": "folder", "path": "Models", "target-membership": [ "Petrichor" ] },
-    { "kind": "folder", "path": "Views", "target-membership": [ "Petrichor" ] },
-    { "kind": "folder", "path": "Core", "target-membership": [ "Petrichor" ] },
-    { "kind": "folder", "path": "Utilities", "target-membership": [ "Petrichor" ] },
+    { "kind": "folder", "path": "Application", "target-membership": [ "Geosmin" ] },
+    { "kind": "folder", "path": "Managers", "target-membership": [ "Geosmin" ] },
+    { "kind": "folder", "path": "Models", "target-membership": [ "Geosmin" ] },
+    { "kind": "folder", "path": "Views", "target-membership": [ "Geosmin" ] },
+    { "kind": "folder", "path": "Core", "target-membership": [ "Geosmin" ] },
+    { "kind": "folder", "path": "Utilities", "target-membership": [ "Geosmin" ] },
     { "kind": "folder", "path": "Configuration" },
     {
       "kind": "folder",
       "path": "Resources",
       "target-membership": [
-        "Petrichor",
+        "Geosmin",
       ],
       "membership-exceptions": [
         {
-          "target": "Petrichor",
+          "target": "Geosmin",
           "exclusions": [
             "known_artists_YYYYMMDD.txt",
           ],
@@ -61,11 +61,11 @@
       "kind": "folder",
       "path": "Scripts",
       "target-membership": [
-        "Petrichor",
+        "Geosmin",
       ],
       "membership-exceptions": [
         {
-          "target": "Petrichor",
+          "target": "Geosmin",
           "exclusions": [
             "build-installer.sh",
           ],
@@ -76,14 +76,14 @@
     { "path": ".swiftlint.yml" },
     { "path": "README.md" },
     { "path": "ACKNOWLEDGEMENTS.md" },
-    { "path": "PetrichorApp.swift", "target-membership": [ "Petrichor/compile-sources" ] },
-    { "path": "<PRODUCTS>/Petrichor Dev.app", "id": "550F4A0E2DB45B1A005F794E", "type": "wrapper.application", "index": false },
+    { "path": "GeosminApp.swift", "target-membership": [ "Geosmin/compile-sources" ] },
+    { "path": "<PRODUCTS>/Geosmin Dev.app", "id": "550F4A0E2DB45B1A005F794E", "type": "wrapper.application", "index": false },
   ],
   "targets": [
     {
-      "name": "Petrichor",
+      "name": "Geosmin",
       "id": "550F4A0D2DB45B1A005F794E",
-      "product": "Petrichor Dev.app",
+      "product": "Geosmin Dev.app",
       "product-type": "application",
       "specialized-configurations": [
         { "name": "Debug", "file": { "anchor": "Configuration", "relative-path": "Secrets.xcconfig" } },
@@ -120,7 +120,7 @@
         "ASSETCATALOG_COMPILER_APPICON_NAME[config=Release]": "AppIcon",
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
         "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS": "YES",
-        "CODE_SIGN_ENTITLEMENTS": "Configuration/Petrichor.entitlements",
+        "CODE_SIGN_ENTITLEMENTS": "Configuration/Geosmin.entitlements",
         "CODE_SIGN_IDENTITY[config=Debug]": "-",
         "CODE_SIGN_IDENTITY[config=Dev]": "-",
         "CODE_SIGN_IDENTITY[config=Release][sdk=macosx*]": "Developer ID Application",
@@ -166,14 +166,15 @@
         "MARKETING_VERSION[config=Release]": "1.7.3",
         "OTHER_CODE_SIGN_FLAGS[config=Dev][sdk=*]": "--timestamp",
         "OTHER_CODE_SIGN_FLAGS[config=Release][sdk=*]": "--timestamp",
-        "PETRICHOR_URL_SCHEME[config=Debug]": "geosmin-debug",
-        "PETRICHOR_URL_SCHEME[config=Dev]": "geosmin-debug",
-        "PETRICHOR_URL_SCHEME[config=Release]": "geosmin",
+        "GEOSMIN_URL_SCHEME[config=Debug]": "geosmin-debug",
+        "GEOSMIN_URL_SCHEME[config=Dev]": "geosmin-debug",
+        "GEOSMIN_URL_SCHEME[config=Release]": "geosmin",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Debug]": "local.geosmin.debug",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Dev]": "local.geosmin.debug",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Release]": "local.geosmin",
-        "PRODUCT_MODULE_NAME[config=Debug]": "Petrichor",
-        "PRODUCT_MODULE_NAME[config=Dev]": "Petrichor",
+        "PRODUCT_MODULE_NAME[config=Debug]": "Geosmin",
+        "PRODUCT_MODULE_NAME[config=Dev]": "Geosmin",
+        "PRODUCT_MODULE_NAME[config=Release]": "Geosmin",
         "PRODUCT_NAME[config=Debug]": "Geosmin Dev",
         "PRODUCT_NAME[config=Dev]": "Geosmin Dev",
         "PRODUCT_NAME[config=Release]": "Geosmin",

@@ -2,10 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Debug Petrichor (LLDB)",
+      "name": "Debug Geosmin (LLDB)",
       "type": "lldb",
       "request": "launch",
-      "program": "${workspaceFolder}/build/Debug/Petrichor.app/Contents/MacOS/Petrichor",
+      "program": "${workspaceFolder}/build/Debug/Geosmin Dev.app/Contents/MacOS/Geosmin Dev",
       "args": [],
       "cwd": "${workspaceFolder}",
       "preLaunchTask": "build-and-copy"

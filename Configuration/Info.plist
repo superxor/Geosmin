@@ -32,7 +32,7 @@
             <string>$(PRODUCT_BUNDLE_IDENTIFIER).callback</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>$(PETRICHOR_URL_SCHEME)</string>
+                <string>$(GEOSMIN_URL_SCHEME)</string>
             </array>
         </dict>
     </array>
@@ -49,8 +49,8 @@
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 
-    <!-- Public radio content may use HTTP on hosts that cannot be enumerated;
-         Petrichor and its playback engine enforce destination policies in code. -->
+    <!-- Public radio content may use HTTP on hosts that cannot be enumerated.
+         Destination checks stay in the playback code. -->
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
@@ -58,7 +58,7 @@
     </dict>
 
     <!-- Sparkle Configuration -->
-    <!-- Sparkle is off in this fork so it cannot install Petrichor's releases. -->
+    <!-- No appcast yet, so Sparkle does not start. -->
     <key>SUEnableAutomaticChecks</key>
     <false/>
     <key>SUEnableInstallerLauncherService</key>

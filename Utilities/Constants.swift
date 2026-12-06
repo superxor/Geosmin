@@ -101,16 +101,16 @@ enum Icons {
 // MARK: - About
 
 enum About {
-    static let bundleIdentifier = "org.Petrichor"
+    static let bundleIdentifier = "local.geosmin"
     static let appTitle = "Geosmin"
     static let author = "superxor"
     static let appSubtitle = "An offline macOS music player"
-    static let appWebsite = "https://petrichor.page"
-    static let appFAQ = "https://petrichor.page/faq/"
-    static let appRepository = "https://github.com/kushalpandya/Petrichor"
-    static let appWiki = "https://github.com/kushalpandya/Petrichor/wiki"
-    static let reportIssue = "https://github.com/kushalpandya/Petrichor/issues/new/choose"
-    static let donate = "https://www.petrichor.page/donate/"
+    static let appWebsite = "https://github.com/superxor/Geosmin"
+    static let appFAQ = "https://github.com/superxor/Geosmin#readme"
+    static let appRepository = "https://github.com/superxor/Geosmin"
+    static let appWiki = "https://github.com/superxor/Geosmin#readme"
+    static let reportIssue = "https://github.com/superxor/Geosmin/issues/new/choose"
+    static let donate = "https://github.com/superxor/Geosmin"
     static let appVersion = "1.7.3"
     static let appBuild = "173"
     static let knownArtistsSampleFile = "known_artists_YYYYMMDD.txt"

@@ -186,7 +186,7 @@ struct AboutTabView: View {
                 icon: Icons.globe,
                 title: "Website",
                 url: URL(string: About.appWebsite),
-                tooltip: "Visit petrichor.page"
+                tooltip: "Visit the Geosmin project page"
             )
 
             FooterLink(

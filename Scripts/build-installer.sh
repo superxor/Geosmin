@@ -4,12 +4,11 @@
 
 set -e  # Exit on error
 
-# The Xcode project, scheme, and target are still named Petrichor.
-# The shipped app is Geosmin (local.geosmin); --dev is Geosmin Dev (local.geosmin.debug).
+# Release builds Geosmin.app (local.geosmin). --dev builds Geosmin Dev.app (local.geosmin.debug).
 APP_NAME="Geosmin"
-SCHEME="Petrichor"
+SCHEME="Geosmin"
 CONFIGURATION="Release"
-PROJECT="Petrichor.xcodeproj"
+PROJECT="Geosmin.xcodeproj"
 NOTARY_PROFILE="Geosmin"
 
 # Dev distribution (--dev); must match the project's Dev configuration

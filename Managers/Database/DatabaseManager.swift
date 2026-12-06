@@ -38,7 +38,9 @@ class DatabaseManager: ObservableObject {
                                                 withIntermediateDirectories: true,
                                                 attributes: nil)
 
-        let dbFilename = bundleID.hasSuffix(".debug") ? "petrichor-debug.db" : "petrichor.db"
+        let dbFilename = bundleID.hasSuffix(".debug") ? "geosmin-debug.db" : "geosmin.db"
+        let legacyFilename = bundleID.hasSuffix(".debug") ? "petrichor-debug.db" : "petrichor.db"
+        Self.adoptLegacyFile(named: legacyFilename, as: dbFilename, in: appDirectory)
         dbPath = appDirectory.appendingPathComponent(dbFilename).path
 
         // Configure database before creating the queue
@@ -83,6 +85,23 @@ class DatabaseManager: ObservableObject {
 
     // MARK: - Migration Status
     
+    /// Keeps an existing library when the database file is renamed.
+    private static func adoptLegacyFile(named legacyName: String, as name: String, in directory: URL) {
+        let fileManager = FileManager.default
+        let current = directory.appendingPathComponent(name)
+        let legacy = directory.appendingPathComponent(legacyName)
+        guard !fileManager.fileExists(atPath: current.path),
+              fileManager.fileExists(atPath: legacy.path) else { return }
+        try? fileManager.moveItem(at: legacy, to: current)
+        for suffix in ["-wal", "-shm"] {
+            let legacySide = directory.appendingPathComponent(legacyName + suffix)
+            let currentSide = directory.appendingPathComponent(name + suffix)
+            guard fileManager.fileExists(atPath: legacySide.path),
+                  !fileManager.fileExists(atPath: currentSide.path) else { continue }
+            try? fileManager.moveItem(at: legacySide, to: currentSide)
+        }
+    }
+
     /// Check if database needs migration
     func needsMigration() -> Bool {
         DatabaseMigrator.hasUnappliedMigrations(dbQueue)

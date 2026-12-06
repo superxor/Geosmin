@@ -167,7 +167,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         // Dev builds run under their own bundle identifier, so the production
         // appcast isn't an update path for them - installing a "newer" release
         // would just leave a second app behind. Don't start the updater at all.
-        if AppInfo.isProductionBuild {
+        if AppInfo.updatesConfigured {
             updaterController = SPUStandardUpdaterController(
                 startingUpdater: true,
                 updaterDelegate: nil,

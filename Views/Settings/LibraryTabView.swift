@@ -452,6 +452,7 @@ struct LibraryTabView: View {
                 Logger.info("All app preferences reset along with library data")
 
                 KeychainManager.delete(key: KeychainManager.Keys.lastfmSessionKey)
+                KeychainManager.delete(key: KeychainManager.Keys.legacyLastfmSessionKey)
             }
         }
 

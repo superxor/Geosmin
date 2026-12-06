@@ -171,7 +171,7 @@ struct ReportProblemView: View {
                 }
                 .buttonStyle(.link)
                 .font(.subheadline.weight(.medium))
-                .help("Opens the FAQ at petrichor.page in your browser")
+                .help("Opens the Geosmin project page in your browser")
                 .onHover { hovering in
                     if hovering {
                         NSCursor.pointingHand.push()

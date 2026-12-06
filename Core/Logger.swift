@@ -328,7 +328,7 @@ private final class LogFileManager {
     private let maxLogAge: TimeInterval = 7 * 24 * 60 * 60 // 7 days
     private let logFileName: String = {
         let bundleID = Bundle.main.bundleIdentifier ?? About.bundleIdentifier
-        return bundleID.hasSuffix(".debug") ? "petrichor-debug.log" : "petrichor.log"
+        return bundleID.hasSuffix(".debug") ? "geosmin-debug.log" : "geosmin.log"
     }()
     
     private var logFileURL: URL? {
@@ -349,6 +349,13 @@ private final class LogFileManager {
         
         let logsDirectory = logFileURL.deletingLastPathComponent()
         
+        let legacyName = logFileName.replacingOccurrences(of: "geosmin", with: "petrichor")
+        let legacyURL = logsDirectory.appendingPathComponent(legacyName)
+        if !FileManager.default.fileExists(atPath: logFileURL.path),
+           FileManager.default.fileExists(atPath: legacyURL.path) {
+            try? FileManager.default.moveItem(at: legacyURL, to: logFileURL)
+        }
+
         if !FileManager.default.fileExists(atPath: logsDirectory.path) {
             do {
                 try FileManager.default.createDirectory(

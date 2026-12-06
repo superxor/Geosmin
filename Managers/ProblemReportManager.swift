@@ -139,7 +139,7 @@ final class ProblemReportManager {
         }
 
         let reportId = UUID().uuidString
-        let boundary = "petrichor.\(UUID().uuidString)"
+        let boundary = "geosmin.\(UUID().uuidString)"
 
         var body = Data()
         func field(_ name: String, _ value: String) {
@@ -165,7 +165,7 @@ final class ProblemReportManager {
             field("metadata", diagnostics)
             if let log = recentLogTail() {
                 body.append("--\(boundary)\r\n")
-                body.append("Content-Disposition: form-data; name=\"attachment\"; filename=\"petrichor-log.txt\"\r\n")
+                body.append("Content-Disposition: form-data; name=\"attachment\"; filename=\"geosmin-log.txt\"\r\n")
                 body.append("Content-Type: text/plain; charset=utf-8\r\n\r\n")
                 body.append(log)
                 body.append("\r\n")

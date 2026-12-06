@@ -21,7 +21,15 @@ class ScrobbleManager: ObservableObject {
     }
     
     private var sessionKey: String? {
-        KeychainManager.retrieve(key: KeychainManager.Keys.lastfmSessionKey)
+        if let current = KeychainManager.retrieve(key: KeychainManager.Keys.lastfmSessionKey) {
+            return current
+        }
+        guard let legacy = KeychainManager.retrieve(key: KeychainManager.Keys.legacyLastfmSessionKey) else {
+            return nil
+        }
+        KeychainManager.save(key: KeychainManager.Keys.lastfmSessionKey, value: legacy)
+        KeychainManager.delete(key: KeychainManager.Keys.legacyLastfmSessionKey)
+        return legacy
     }
     
     private var isConnected: Bool {

@@ -53,14 +53,21 @@ enum AppInfo {
         Bundle.main.bundleIdentifier ?? About.bundleIdentifier
     }
 
-    /// The app's registered URL scheme from Info.plist
-    /// "petrichor-debug" for dev build and "petrichor" for prod
+    /// The app's registered URL scheme from Info.plist.
+    /// `geosmin-debug` for a dev build and `geosmin` for the release app.
     static var urlScheme: String {
         let types = Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]]
         let scheme = types?
             .compactMap { ($0["CFBundleURLSchemes"] as? [String])?.first }
             .first
-        return scheme ?? "petrichor"
+        return scheme ?? "geosmin"
+    }
+
+    /// Sparkle only runs when a release build has its own appcast. There is no feed yet.
+    static var updatesConfigured: Bool {
+        guard isProductionBuild else { return false }
+        let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
+        return feed?.isEmpty == false
     }
     
     // MARK: - Networking
@@ -117,10 +124,10 @@ enum AppInfo {
         #endif
     }
 
-    /// Whether this is the real shipping app, as opposed to a dev build running
-    /// under `org.Petrichor.debug`. Unlike `isDebugBuild` this isn't compile-time:
-    /// `build-installer.sh --dev` produces an optimized Release build that still
-    /// uses the dev bundle identifier, and therefore its own library data.
+    /// Whether this is the shipping app (`local.geosmin`), as opposed to a dev
+    /// build (`local.geosmin.debug`). Unlike `isDebugBuild` this isn't compile-time:
+    /// `build-installer.sh --dev` produces an optimized build that still uses the
+    /// dev bundle identifier, and therefore its own library data.
     static var isProductionBuild: Bool {
         bundleIdentifier == About.bundleIdentifier
     }

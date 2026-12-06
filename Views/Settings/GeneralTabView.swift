@@ -69,11 +69,11 @@ struct GeneralTabView: View {
                     }
                 Toggle("Check for updates automatically", isOn: automaticUpdatesBinding)
                     // Dev builds don't run the updater, so leave the toggle visible but inert
-                    .disabled(!AppInfo.isProductionBuild)
+                    .disabled(!AppInfo.updatesConfigured)
                     .help(
-                        AppInfo.isProductionBuild
+                        AppInfo.updatesConfigured
                             ? "Automatically download and install updates when available"
-                            : "Updates aren't available in development builds"
+                            : "Updates aren't available in this build"
                     )
                     .onChange(of: automaticUpdatesEnabled) { _, newValue in
                         if let appDelegate = NSApp.delegate as? AppDelegate,
@@ -214,7 +214,7 @@ struct GeneralTabView: View {
     /// Reads as off in dev builds, where the updater never runs, without writing to
     /// the stored preference - a production install still honours the user's choice.
     private var automaticUpdatesBinding: Binding<Bool> {
-        AppInfo.isProductionBuild ? $automaticUpdatesEnabled : .constant(false)
+        AppInfo.updatesConfigured ? $automaticUpdatesEnabled : .constant(false)
     }
 }
 

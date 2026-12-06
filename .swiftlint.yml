@@ -17,7 +17,7 @@ excluded:
   - DerivedData
   - ${PWD}/.build
   - ${PWD}/DerivedData
-  - ${PWD}/Petrichor.xcodeproj
+  - ${PWD}/Geosmin.xcodeproj
   - ${PWD}/Resources
   - ${PWD}/Configuration
 

@@ -2,7 +2,7 @@ import Foundation
 
 final class PlaybackSessionStore {
     private let fileURL: URL?
-    private let queue = DispatchQueue(label: "org.petrichor.playback-session", qos: .utility)
+    private let queue = DispatchQueue(label: "local.geosmin.playback-session", qos: .utility)
 
     init() {
         do {
