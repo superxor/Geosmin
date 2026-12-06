@@ -16,7 +16,7 @@
 <br/>
 <br/>
 
-<img src=".github/assets/hero_screenshot.png" width="824" alt="Screenshot"/><br/>
+<img src="images/player.jpg" width="824" alt="Geosmin playing a stereo SACD ISO. Direct mode is on, Ein feste Burg is selected, and the transport shows DSD64 via DoP at 176.4 kHz, bit-perfect."/><br/>
 
 </div>
 
