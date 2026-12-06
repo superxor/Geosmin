@@ -1,6 +1,5 @@
 import DirectAudio
 import SwiftUI
-import Sparkle
 
 struct GeneralTabView: View {
     @EnvironmentObject var libraryManager: LibraryManager
@@ -67,18 +66,11 @@ struct GeneralTabView: View {
                         UserDefaults.standard.synchronize()
                         libraryManager.reloadForDuplicateVisibilityChange()
                     }
-                Toggle("Check for updates automatically", isOn: automaticUpdatesBinding)
-                    // Dev builds don't run the updater, so leave the toggle visible but inert
-                    .disabled(!AppInfo.updatesConfigured)
-                    .help(
-                        AppInfo.updatesConfigured
-                            ? "Automatically download and install updates when available"
-                            : "Updates aren't available in this build"
-                    )
+                Toggle("Check for updates automatically", isOn: $automaticUpdatesEnabled)
+                    .help("Automatically check GitHub Releases for new versions")
                     .onChange(of: automaticUpdatesEnabled) { _, newValue in
-                        if let appDelegate = NSApp.delegate as? AppDelegate,
-                           let updater = appDelegate.updaterController?.updater {
-                            updater.automaticallyChecksForUpdates = newValue
+                        if newValue {
+                            UpdateChecker.shared.checkInBackgroundIfEnabled()
                         }
                     }
             }
@@ -209,12 +201,6 @@ struct GeneralTabView: View {
 
     private var replayGainPreampLabel: String {
         String(format: "%+.0f dB", replayGainPreamp)
-    }
-
-    /// Reads as off in dev builds, where the updater never runs, without writing to
-    /// the stored preference - a production install still honours the user's choice.
-    private var automaticUpdatesBinding: Binding<Bool> {
-        AppInfo.updatesConfigured ? $automaticUpdatesEnabled : .constant(false)
     }
 }
 

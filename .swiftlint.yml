@@ -7,7 +7,7 @@ included:
   - Models
   - Views
   - Utilities
-  - PetrichorApp.swift
+  - GeosminApp.swift
 
 # Paths to exclude
 excluded:

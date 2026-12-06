@@ -22,7 +22,7 @@ CrescendoKit ships two open source components. Neither extends to Geosmin's MIT-
 
 ### MIT-Licensed Dependencies
 
-GRDB.swift and Sparkle are each licensed under the MIT License, reproduced once below:
+GRDB.swift is licensed under the MIT License:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -34,11 +34,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 - [GRDB.swift](https://github.com/groue/GRDB.swift) - MIT
 - Copyright (c) 2015-2025 Gwendal Roué
-
-#### Sparkle
-
-- [Sparkle](https://github.com/sparkle-project/Sparkle) - MIT
-- Copyright (c) 2006-2025 Andy Matuschak, Kornel Lesiński, and contributors
 
 ---
 

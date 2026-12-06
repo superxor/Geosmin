@@ -63,13 +63,6 @@ enum AppInfo {
         return scheme ?? "geosmin"
     }
 
-    /// Sparkle only runs when a release build has its own appcast. There is no feed yet.
-    static var updatesConfigured: Bool {
-        guard isProductionBuild else { return false }
-        let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
-        return feed?.isEmpty == false
-    }
-    
     // MARK: - Networking
 
     /// Refuses https->http redirects for everything sent through it. ATS used to guarantee

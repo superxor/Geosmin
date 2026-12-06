@@ -108,6 +108,8 @@ enum About {
     static let appWebsite = "https://github.com/superxor/Geosmin"
     static let appFAQ = "https://github.com/superxor/Geosmin#readme"
     static let appRepository = "https://github.com/superxor/Geosmin"
+    static let releases = "https://github.com/superxor/Geosmin/releases"
+    static let latestReleaseAPI = "https://api.github.com/repos/superxor/Geosmin/releases/latest"
     static let appWiki = "https://github.com/superxor/Geosmin#readme"
     static let reportIssue = "https://github.com/superxor/Geosmin/issues/new/choose"
     static let donate = "https://github.com/superxor/Geosmin"

@@ -169,7 +169,7 @@ Thank you to all the sponsors for supporting Petrichor's development!
 
 Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by Kushal Pandya. Both are under the [MIT License](LICENSE). The copyright notice in that file names Kushal Pandya (2025–2026) for Petrichor and superxor (2026) for the Geosmin changes. MIT requires that notice to stay with any copy or substantial portion of the software.
 
-- GRDB.swift and Sparkle are licensed under MIT.
+- GRDB.swift is licensed under MIT.
 - The WavPack decoder is [libwavpack](https://github.com/dbry/WavPack) 5.9.0 (BSD-3-Clause), vendored under `DirectAudio/Sources/CWavPack`. The SACD ISO parser and the DST decoder (ISO/IEC 14496-3 Subpart 10) under `DirectAudio/Sources/CSACD` are MIT, written for Geosmin.
 - The Crescendo playback engine and metadata reader come from [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (proprietary, binary distribution), which dynamically links FFmpeg (LGPL-2.1-or-later) and statically embeds TagLib (MPL-1.1). Direct mode does not use CrescendoKit; it is the `DirectAudio` code in this repository and is covered by the same MIT license.
 

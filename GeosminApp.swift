@@ -151,14 +151,10 @@ extension GeosminApp {
     
     private func checkForUpdatesMenuItem() -> some View {
         Button {
-            if let updater = appDelegate.updaterController?.updater {
-                updater.checkForUpdates()
-            }
+            UpdateChecker.shared.checkForUpdates(userInitiated: true)
         } label: {
             Text("Check for Updates...")
         }
-        // Dev builds don't run the updater, so leave the item visible but inert
-        .disabled(!AppInfo.updatesConfigured)
     }
     
     // MARK: - File Menu Commands

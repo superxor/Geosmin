@@ -20,12 +20,6 @@
       },
     }, {
       "kind": "remote",
-      "repository": "https://github.com/sparkle-project/Sparkle",
-      "version": {
-        "up-to-next-major-version": "2.10.1",
-      },
-    }, {
-      "kind": "remote",
       "repository": "https://github.com/kushalpandya/CrescendoKit",
       "version": {
         "up-to-next-major-version": "1.3.0",
@@ -103,10 +97,6 @@
         }, {
           "package": "GRDB",
           "product-name": "GRDB",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "Sparkle",
-          "product-name": "Sparkle",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "package": "DirectAudio",

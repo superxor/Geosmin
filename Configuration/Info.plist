@@ -56,13 +56,6 @@
         <key>NSAllowsArbitraryLoads</key>
         <true/>
     </dict>
-
-    <!-- Sparkle Configuration -->
-    <!-- No appcast yet, so Sparkle does not start. -->
-    <key>SUEnableAutomaticChecks</key>
-    <false/>
-    <key>SUEnableInstallerLauncherService</key>
-    <false/>
     
     <!--  Last.fm Scrobble  -->
     <key>LASTFM_API_KEY</key>
