@@ -18,8 +18,23 @@ let package = Package(
             ]
         ),
         .target(
+            name: "CWavPack",
+            exclude: ["LICENSE"],
+            publicHeadersPath: "include",
+            cSettings: [
+                .define("ENABLE_DSD"),
+                .define("HAVE___BUILTIN_CLZ"),
+                .define("HAVE_FSEEKO"),
+                .headerSearchPath("."),
+            ]
+        ),
+        .target(
+            name: "CSACD",
+            publicHeadersPath: "include"
+        ),
+        .target(
             name: "DirectAudio",
-            dependencies: ["USBNative"],
+            dependencies: ["USBNative", "CWavPack", "CSACD"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedFramework("CoreAudio"),

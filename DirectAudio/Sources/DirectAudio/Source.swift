@@ -60,9 +60,24 @@ protocol SampleSource: AnyObject {
 
 enum AudioSource {
     static func open(_ url: URL) throws -> SampleSource {
+        let locator = TrackSourceLocator.parse(url)
+        switch locator.kind {
+        case .file:
+            return try openRawFile(locator.backingURL)
+        case let .cue(_, startSeconds, endSeconds, _):
+            let inner = try openRawFile(locator.backingURL)
+            return try RangeSampleSource(inner: inner, startSeconds: startSeconds, endSeconds: endSeconds)
+        case let .sacd(_, trackNumber):
+            return try SACDISOSource(url: locator.backingURL, trackNumber: trackNumber)
+        }
+    }
+
+    private static func openRawFile(_ url: URL) throws -> SampleSource {
         let ext = url.pathExtension.lowercased()
         if ext == "dsf" || ext == "dff" { return try DSDSource(url: url) }
-        let ffmpegOnly: Set<String> = ["ape", "wv", "tak", "tta", "wma", "shn", "mpc", "mka", "dts", "ac3", "eac3", "amr", "awb", "spx"]
+        if ext == "wv" { return try WavPackSource(url: url) }
+        if ext == "iso" { return try SACDISOSource(url: url, trackNumber: 1) }
+        let ffmpegOnly: Set<String> = ["ape", "tak", "tta", "wma", "shn", "mpc", "mka", "dts", "ac3", "eac3", "amr", "awb", "spx"]
         if ffmpegOnly.contains(ext) {
             throw DirectFailure(message: "Direct mode can't decode .\(ext). Turn Direct mode off to play it.")
         }

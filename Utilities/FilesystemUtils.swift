@@ -1,3 +1,4 @@
+import DirectAudio
 import Foundation
 import AVFoundation
 import CryptoKit
@@ -35,8 +36,10 @@ enum FilesystemUtils {
             let ext = fileURL.pathExtension.lowercased()
             guard !ext.isEmpty else { continue }
 
-            // Check if this is an audio file or artwork file
+            // Check if this is an audio file, CUE sheet, valid SACD ISO, or artwork file
             let isAudio = supportedAudioExtensions.contains(ext)
+                || ext == "cue"
+                || (ext == "iso" && SACDISOProbe.isSACDISO(fileURL))
             let isArtwork = artworkExtensions.contains(ext)
                 && artworkFilenames.contains(fileURL.deletingPathExtension().lastPathComponent.lowercased())
 

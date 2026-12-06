@@ -50,7 +50,8 @@ enum LyricsLoader {
     // MARK: - External files
     
     private static func loadExternalLyrics(for track: Track) throws -> (lyrics: [LyricLine], source: LyricsSource)? {
-        let baseURL = track.url.deletingPathExtension()
+        guard !track.isVirtualContainerTrack else { return nil }
+        let baseURL = track.backingFileURL.deletingPathExtension()
         
         // LRC
         let lrcURL = baseURL.appendingPathExtension("lrc")

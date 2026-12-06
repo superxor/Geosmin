@@ -4,6 +4,7 @@
 // This class handles the Folders tree view within the sidebar in Folders tab.
 //
 
+import DirectAudio
 import Foundation
 
 class FolderHierarchyBuilder {
@@ -55,9 +56,11 @@ class FolderHierarchyBuilder {
                         subfolders.append(childNode)
                     }
                 } else {
-                    // Check if it's a supported audio file
+                    // Check if it's a supported audio file, CUE sheet, or valid SACD ISO
                     let fileExtension = itemURL.pathExtension.lowercased()
-                    if supportedExtensions.contains(fileExtension) {
+                    if supportedExtensions.contains(fileExtension)
+                        || fileExtension == "cue"
+                        || (fileExtension == "iso" && SACDISOProbe.isSACDISO(itemURL)) {
                         trackCount += 1
                     }
                 }

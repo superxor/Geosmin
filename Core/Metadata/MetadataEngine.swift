@@ -1,3 +1,4 @@
+import DirectAudio
 import Foundation
 
 // MARK: - Track Metadata
@@ -89,11 +90,121 @@ enum MetadataEngine {
         externalArtwork: Data? = nil,
         artworkCache: ArtworkCompressionCache? = nil
     ) async -> TrackMetadata {
-        await reader().extractMetadata(
+        let locator = TrackSourceLocator.parse(url)
+        switch locator.kind {
+        case .cue(let trackNumber, let startSeconds, let endSeconds, let cueFilename):
+            return await CueSheetParser.extractMetadata(
+                for: url,
+                backingURL: locator.backingURL,
+                trackNumber: trackNumber,
+                startSeconds: startSeconds,
+                endSeconds: endSeconds,
+                cueSheetFilename: cueFilename,
+                externalArtwork: externalArtwork,
+                artworkCache: artworkCache
+            )
+        case .sacd(_, let trackNumber):
+            return extractSACDMetadata(
+                for: url,
+                backingURL: locator.backingURL,
+                trackNumber: trackNumber,
+                externalArtwork: externalArtwork
+            )
+        case .file:
+            return await extractPlainFileMetadata(
+                from: locator.backingURL,
+                externalArtwork: externalArtwork,
+                artworkCache: artworkCache
+            )
+        }
+    }
+
+    static func extractPlainFileMetadata(
+        from url: URL,
+        externalArtwork: Data? = nil,
+        artworkCache: ArtworkCompressionCache? = nil
+    ) async -> TrackMetadata {
+        var metadata = await reader().extractMetadata(
             from: url,
             externalArtwork: externalArtwork,
             artworkCache: artworkCache
         )
+        // If Crescendo could not read audio properties for a WavPack file (e.g. 384 kHz DXD),
+        // fill them in from DirectAudio's native libwavpack probe.
+        if url.pathExtension.lowercased() == "wv",
+           metadata.duration <= 0 || metadata.sampleRate == nil {
+            if let probe = DirectAudioProbe.probe(url) {
+                if metadata.duration <= 0 { metadata.duration = probe.duration }
+                if metadata.sampleRate == nil { metadata.sampleRate = probe.sampleRate }
+                if metadata.bitDepth == nil { metadata.bitDepth = probe.bitDepth }
+                if metadata.channels == nil { metadata.channels = probe.channels }
+                if metadata.codec == nil { metadata.codec = probe.codec }
+                if metadata.lossless == nil { metadata.lossless = probe.lossless }
+            }
+        }
+        return metadata
+    }
+
+    private static func extractSACDMetadata(
+        for virtualURL: URL,
+        backingURL: URL,
+        trackNumber: Int,
+        externalArtwork: Data?
+    ) -> TrackMetadata {
+        var metadata = TrackMetadata(url: virtualURL)
+        metadata.codec = "dsd"
+        metadata.lossless = true
+        metadata.bitDepth = 1
+        metadata.channels = 2
+        metadata.sampleRate = 2_822_400
+        metadata.bitrate = 5645 // DSD64 stereo: 2.8224 MHz * 2 ch = 5644.8 kbps
+        metadata.trackNumber = trackNumber
+
+        if let disc = SACDISOProbe.probe(backingURL) {
+            metadata.sampleRate = disc.sampleRate
+            metadata.channels = disc.channels
+            metadata.totalTracks = disc.tracks.count
+            if let year = disc.year {
+                metadata.year = String(year)
+                metadata.releaseDate = String(year)
+            }
+            let albumTitle = disc.albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            metadata.album = albumTitle.isEmpty
+                ? backingURL.deletingPathExtension().lastPathComponent
+                : albumTitle
+            let albumArtist = disc.albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !albumArtist.isEmpty {
+                metadata.albumArtist = albumArtist
+            }
+            let publisher = disc.publisher.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !publisher.isEmpty {
+                metadata.extended.publisher = publisher
+            }
+
+            if let track = disc.tracks.first(where: { $0.trackNumber == trackNumber }) {
+                let title = track.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                metadata.title = title.isEmpty ? String(format: "Track %02d", trackNumber) : title
+                let performer = track.performer.trimmingCharacters(in: .whitespacesAndNewlines)
+                metadata.artist = performer.isEmpty ? (albumArtist.isEmpty ? nil : albumArtist) : performer
+                let composer = track.composer.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !composer.isEmpty {
+                    metadata.composer = composer
+                }
+                metadata.duration = track.duration
+            } else {
+                metadata.title = String(format: "Track %02d", trackNumber)
+                metadata.artist = albumArtist.isEmpty ? nil : albumArtist
+            }
+        } else {
+            metadata.title = String(format: "Track %02d", trackNumber)
+            metadata.album = backingURL.deletingPathExtension().lastPathComponent
+        }
+
+        if let externalArtwork {
+            metadata.artworkData = externalArtwork
+        }
+        metadata.didInspectArtwork = true
+        return metadata
     }
 
     /// Every format the active backend can decode, with the extension and the

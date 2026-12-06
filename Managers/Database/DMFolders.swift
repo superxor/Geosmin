@@ -5,6 +5,7 @@
 // and create corresponding records in `folders` table in the db, and scanning folders for tracks.
 //
 
+import DirectAudio
 import Foundation
 import GRDB
 
@@ -494,7 +495,8 @@ extension DatabaseManager {
         var count = 0
         while let fileURL = enumerator.nextObject() as? URL {
             let ext = fileURL.pathExtension.lowercased()
-            guard !ext.isEmpty, supportedExtensions.contains(ext),
+            let isContainer = ext == "cue" || (ext == "iso" && SACDISOProbe.isSACDISO(fileURL))
+            guard !ext.isEmpty, supportedExtensions.contains(ext) || isContainer,
                   let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey]),
                   values.isRegularFile == true,
                   FileManager.default.isReadableFile(atPath: fileURL.path) else {
@@ -733,6 +735,8 @@ extension DatabaseManager {
         }
 
         var musicFiles: [URL] = []
+        var cueFiles: [URL] = []
+        var sacdISOFiles: [URL] = []
         var unsupportedFiles: [(url: URL, extension: String)] = []
         var artworkMap: [URL: Data] = [:]
         var artworkPaths: [URL: URL] = [:]
@@ -743,10 +747,12 @@ extension DatabaseManager {
             let fileExtension = fileURL.pathExtension.lowercased()
             let filename = fileURL.deletingPathExtension().lastPathComponent
             let isSupportedAudio = supportedExtensions.contains(fileExtension)
+            let isCueSheet = fileExtension == "cue"
+            let isISO = fileExtension == "iso"
             let isArtwork = AlbumArtFormat.knownFilenames.contains(filename)
                 && AlbumArtFormat.isSupported(fileExtension)
             let isUnsupportedAudio = AudioFormat.isNotSupported(fileExtension)
-            guard isSupportedAudio || isArtwork || isUnsupportedAudio else { continue }
+            guard isSupportedAudio || isCueSheet || isISO || isArtwork || isUnsupportedAudio else { continue }
 
             let resourceValues: URLResourceValues
             do {
@@ -774,6 +780,17 @@ extension DatabaseManager {
                 } else {
                     Logger.warning("Skipping duplicate normalized file path while scanning: \(path)")
                 }
+            } else if isCueSheet {
+                guard fileManager.isReadableFile(atPath: fileURL.path) else {
+                    failedPaths.append(fileURL.path)
+                    Logger.warning("CUE sheet is unreadable: \(fileURL.path)")
+                    continue
+                }
+                cueFiles.append(fileURL)
+            } else if isISO {
+                if fileManager.isReadableFile(atPath: fileURL.path), SACDISOProbe.isSACDISO(fileURL) {
+                    sacdISOFiles.append(fileURL)
+                }
             } else if isUnsupportedAudio {
                 unsupportedFiles.append((url: fileURL, extension: fileExtension))
                 Logger.info("Skipped unsupported audio file: \(fileURL.lastPathComponent) (.\(fileExtension))")
@@ -795,6 +812,41 @@ extension DatabaseManager {
                         } else {
                             // Retry lazily during metadata extraction and preserve existing art if that also fails.
                             artworkPaths[directory] = fileURL
+                        }
+                    }
+                }
+            }
+        }
+
+        // Expand valid CUE sheets into virtual tracks and suppress their backing image files.
+        if !cueFiles.isEmpty {
+            var suppressedBackingPaths: Set<String> = []
+            for cueURL in cueFiles.sorted(by: { $0.path < $1.path }) {
+                if let resolved = CueSheetParser.resolveTracks(for: cueURL) {
+                    suppressedBackingPaths.formUnion(resolved.backingFilePaths)
+                    for item in resolved.tracks {
+                        if musicPaths.insert(item.virtualURL.path).inserted {
+                            musicFiles.append(item.virtualURL)
+                        }
+                    }
+                }
+            }
+            if !suppressedBackingPaths.isEmpty {
+                musicFiles.removeAll { suppressedBackingPaths.contains($0.path) }
+            }
+        }
+
+        // Expand valid SACD ISOs into 2-channel stereo virtual tracks.
+        if !sacdISOFiles.isEmpty {
+            for isoURL in sacdISOFiles.sorted(by: { $0.path < $1.path }) {
+                if let disc = SACDISOProbe.probe(isoURL) {
+                    for track in disc.tracks {
+                        let virtualURL = TrackSourceLocator(
+                            backingURL: isoURL,
+                            kind: .sacd(area: "2ch", trackNumber: track.trackNumber)
+                        ).encodedURL
+                        if musicPaths.insert(virtualURL.path).inserted {
+                            musicFiles.append(virtualURL)
                         }
                     }
                 }
@@ -834,7 +886,11 @@ extension DatabaseManager {
         let tracksToRemove = existingTracks.filter { track in
             let path = track.url.path
             guard !foundPathStrings.contains(path) else { return false }
-            return !protectedPaths.contains { path == $0 || path.hasPrefix($0 + "/") }
+            let backingPath = track.backingFileURL.path
+            return !protectedPaths.contains {
+                path == $0 || path.hasPrefix($0 + "/")
+                    || backingPath == $0 || backingPath.hasPrefix($0 + "/")
+            }
         }
         let trackIdsToRemove = tracksToRemove.compactMap { $0.trackId }
         

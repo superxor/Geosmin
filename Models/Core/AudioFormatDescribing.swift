@@ -64,9 +64,13 @@ extension AudioFormatDescribing {
         return "\(bitrate) kbps"
     }
 
-    /// The sample rate formatted for display (e.g. "44.1 kHz"), or nil when absent.
+    /// The sample rate formatted for display (e.g. "44.1 kHz" or "2.82 MHz"), or nil when absent.
     var sampleRateDisplay: String? {
         guard let sampleRate = sampleRate, sampleRate > 0 else { return nil }
+        if sampleRate >= 1_000_000 {
+            let mhz = Double(sampleRate) / 1_000_000.0
+            return String(format: "%.2f MHz", mhz)
+        }
         if sampleRate >= 1000 {
             let khz = Double(sampleRate) / 1000.0
             return String(format: "%.1f kHz", khz)

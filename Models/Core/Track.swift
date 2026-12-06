@@ -1,4 +1,5 @@
 import Foundation
+import DirectAudio
 import GRDB
 import AppKit
 import SwiftUI
@@ -56,8 +57,16 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
         artworkFingerprint = fingerprint ?? data?.artworkFingerprint
     }
 
+    var backingFileURL: URL {
+        TrackSourceLocator.parse(url).backingURL
+    }
+
+    var isVirtualContainerTrack: Bool {
+        TrackSourceLocator.parse(url).isVirtual
+    }
+
     var filename: String {
-        url.lastPathComponent
+        backingFileURL.lastPathComponent
     }
 
     // MARK: - Localized Display
@@ -74,16 +83,17 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
     
     init(url: URL) {
         self.url = url
+        let backing = TrackSourceLocator.parse(url).backingURL
         
         // Default values - these will be overridden by metadata
-        self.title = url.deletingPathExtension().lastPathComponent
+        self.title = backing.deletingPathExtension().lastPathComponent
         self.artist = "Unknown Artist"
         self.album = "Unknown Album"
         self.composer = "Unknown Composer"
         self.genre = "Unknown Genre"
         self.year = "Unknown Year"
         self.duration = 0
-        self.format = url.pathExtension
+        self.format = backing.pathExtension
     }
     
     // MARK: - DB Configuration

@@ -1,3 +1,4 @@
+import DirectAudio
 import Foundation
 import GRDB
 
@@ -71,20 +72,29 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         return albumArtworkData
     }
     
+    var backingFileURL: URL {
+        TrackSourceLocator.parse(url).backingURL
+    }
+
+    var isVirtualContainerTrack: Bool {
+        TrackSourceLocator.parse(url).isVirtual
+    }
+
     // MARK: - Initialization
     
     init(url: URL) {
         self.url = url
+        let backing = TrackSourceLocator.parse(url).backingURL
         
         // Default values - these will be overridden by metadata
-        self.title = url.deletingPathExtension().lastPathComponent
+        self.title = backing.deletingPathExtension().lastPathComponent
         self.artist = "Unknown Artist"
         self.album = "Unknown Album"
         self.composer = "Unknown Composer"
         self.genre = "Unknown Genre"
         self.year = "Unknown Year"
         self.duration = 0
-        self.format = url.pathExtension
+        self.format = backing.pathExtension
         self.extendedMetadata = ExtendedMetadata()
     }
     
@@ -317,7 +327,7 @@ extension FullTrack {
         // Format scoring (lossless > high bitrate lossy > low bitrate)
         if isLossless {
             switch formatExtension {
-            case "dsf", "dff":
+            case "dsf", "dff", "iso":
                 score += 1200
             default:
                 score += 1000

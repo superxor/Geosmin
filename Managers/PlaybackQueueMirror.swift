@@ -280,10 +280,10 @@ extension PlaybackManager {
         }
 
         for candidate in candidates {
-            if FileManager.default.fileExists(atPath: tracks[candidate].url.path) {
+            if FileManager.default.fileExists(atPath: tracks[candidate].backingFileURL.path) {
                 return candidate
             }
-            Logger.warning("Track file does not exist: \(tracks[candidate].url.path)")
+            Logger.warning("Track file does not exist: \(tracks[candidate].backingFileURL.path)")
             if candidate == index {
                 NotificationManager.shared.addMessage(
                     .error, String(localized: "Cannot play '\(tracks[candidate].title)': File not found")

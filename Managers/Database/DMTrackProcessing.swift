@@ -244,9 +244,8 @@ extension DatabaseManager {
                     return (fileURL, .update(updatedTrack, metadata))
                 }
                 
-                // Check if file has been modified
-                if let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
-                   let modDate = attributes[.modificationDate] as? Date,
+                // Check if file (or backing CUE sheet) has been modified
+                if let modDate = effectiveFileAttributes(for: fileURL).modDate,
                    let storedModDate = existingFullTrack.dateModified {
                     let timeDifference = abs(modDate.timeIntervalSince(storedModDate))
                     
