@@ -15,11 +15,14 @@
 // .main progress timer), so `onMain` is direct in practice; the off-main branch
 // is only a safety net (e.g. a teardown from `deinit`).
 //
-// CUE sheet support: `CrescendoPlayer` opens real files on disk and has no native
-// slice range. This backend maintains the logical queue and feeds `CrescendoPlayer`
-// the active backing file plus (when gaplessly primeable) its immediate successor.
-// Contiguous CUE tracks on the same backing file ride straight through the open
-// stream without re-opening or seeking.
+// CUE sheet and SACD ISO support: `CrescendoPlayer` opens real files on disk and
+// has no native slice range or ScarletBook ISO reader. This backend maintains the
+// logical queue and:
+//   - feeds `CrescendoPlayer` the active backing file plus (when gaplessly primeable)
+//     its immediate successor, riding contiguous CUE slices straight through the open
+//     stream without re-opening or seeking;
+//   - decodes SACD ISO tracks in real time (DSD64 → 88.2 kHz Float32 PCM) through
+//     `SACDSharedPlaybackSession` so SACD ISOs also work without Direct mode.
 //
 
 import AppKit
@@ -37,6 +40,11 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
         let endSeconds: Double?
     }
 
+    fileprivate struct SACDTarget: Equatable {
+        let backingURL: URL
+        let trackNumber: Int
+    }
+
     fileprivate struct PendingCueSeek {
         let physicalEntryId: AudioEntryId
         var targetTime: Double
@@ -49,15 +57,28 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     var volume: Float {
         get { onMain { player.volume } }
-        set { onMain { player.volume = newValue } }
+        set {
+            onMain {
+                player.volume = newValue
+                sacdSession.setVolume(newValue)
+            }
+        }
     }
 
     var state: AudioPlayerState {
-        onMain { Self.mapState(player.state) }
+        onMain {
+            if isSACDActive {
+                return Self.mapSACDState(sacdSession.state)
+            }
+            return Self.mapState(player.state)
+        }
     }
 
     var currentPlaybackProgress: Double {
         onMain {
+            if isSACDActive {
+                return sacdSession.currentTime
+            }
             guard let slice = activeCueSlice else {
                 return player.currentTime
             }
@@ -77,6 +98,9 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     var duration: Double {
         onMain {
+            if isSACDActive {
+                return sacdSession.duration
+            }
             guard let slice = activeCueSlice else {
                 return player.duration
             }
@@ -90,7 +114,15 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     var currentStreamFormat: StreamFormat? {
         onMain {
-            player.currentFormat.map {
+            if isSACDActive {
+                return StreamFormat(
+                    sampleRate: SACDPCMDecoder.outputSampleRate,
+                    channelCount: 2,
+                    codec: "DSD64 → PCM",
+                    bitrate: nil
+                )
+            }
+            return player.currentFormat.map {
                 StreamFormat(
                     sampleRate: $0.sampleRate,
                     channelCount: $0.channelCount,
@@ -113,6 +145,10 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     func playStream(url: URL, entryId: AudioEntryId) {
         onMain {
             stopCueEndTimer()
+            if sacdEntryId != nil {
+                sacdEntryId = nil
+                sacdSession.stop(emitStateChange: false)
+            }
             entries.removeAll()
             currentIndex = nil
             physicalEntryId = nil
@@ -144,12 +180,14 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     // MARK: - Private Properties
 
     fileprivate let player: CrescendoPlayer
+    fileprivate let sacdSession = SACDSharedPlaybackSession()
     private var delegateBridge: CrescendoDelegateBridge?
 
     // Logical queue state (accessed exclusively on main via `onMain`).
     fileprivate var entries: [QueueEntry] = []
     fileprivate var currentIndex: Int?
     fileprivate var physicalEntryId: AudioEntryId?
+    fileprivate var sacdEntryId: AudioEntryId?
     fileprivate var primedNextEntryId: AudioEntryId?
     fileprivate var pendingCueSeek: PendingCueSeek?
     fileprivate var startedLogicalEntryId: AudioEntryId?
@@ -178,14 +216,16 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
             self.delegateBridge = bridge
             player.delegate = bridge
             // The engine owns the info tile for regular files: it anchors
-            // elapsed/duration/rate off the real playback clock. For CUE slices,
-            // this backend disables it and publishes track-relative times instead.
+            // elapsed/duration/rate off the real playback clock. For CUE slices
+            // and SACD ISO tracks, this backend disables it and publishes
+            // track-relative times instead.
             player.nowPlayingInfoEnabled = true
             // Commands stay app-owned: Crescendo's next/previous walk its queue in raw
             // order, ignoring Geosmin's repeat, shuffle and injected lookahead.
             player.remoteCommandsEnabled = false
             player.crossfadeCurve = .linear
             player.streamDestinationPolicy = CrescendoPlayer.publicInternetStreamDestinationPolicy
+            installSACDCallbacksOnMain()
             installLogBridge()
         }
     }
@@ -329,7 +369,7 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
         }
         onMain {
             nowPlayingMetadata = metadata
-            if activeCueSlice != nil {
+            if activeCueSlice != nil || isSACDActive {
                 player.nowPlayingInfoEnabled = false
                 publishCueNowPlayingOnMain()
             } else {
@@ -341,6 +381,11 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     func pause() {
         onMain {
+            if isSACDActive {
+                sacdSession.pause()
+                publishCueNowPlayingOnMain(rateOverride: 0)
+                return
+            }
             if var pending = pendingCueSeek {
                 pending.autoResume = false
                 pendingCueSeek = pending
@@ -352,6 +397,11 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     func resume() {
         onMain {
+            if isSACDActive {
+                sacdSession.resume()
+                publishCueNowPlayingOnMain(rateOverride: 1)
+                return
+            }
             if var pending = pendingCueSeek {
                 pending.autoResume = true
                 pendingCueSeek = pending
@@ -367,6 +417,16 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
 
     func togglePlayPause() {
         onMain {
+            if isSACDActive {
+                if sacdSession.state == .playing {
+                    sacdSession.pause()
+                    publishCueNowPlayingOnMain(rateOverride: 0)
+                } else if sacdSession.state == .paused {
+                    sacdSession.resume()
+                    publishCueNowPlayingOnMain(rateOverride: 1)
+                }
+                return
+            }
             if var pending = pendingCueSeek {
                 pending.autoResume.toggle()
                 pendingCueSeek = pending
@@ -379,14 +439,18 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     func releaseForIdle() {
         onMain {
             stopCueEndTimer()
-            player.releaseForIdle()
+            if !isSACDActive {
+                player.releaseForIdle()
+            }
         }
     }
 
     func resumeFromIdle() {
         onMain {
-            player.resumeFromIdle()
-            updateCueEndTimerOnMain()
+            if !isSACDActive {
+                player.resumeFromIdle()
+                updateCueEndTimerOnMain()
+            }
         }
     }
 
@@ -394,6 +458,13 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     func seek(to time: Double) -> Bool {
         guard time >= 0 else { return false }
         return onMain {
+            if isSACDActive {
+                let ok = sacdSession.seek(to: time)
+                if ok {
+                    publishCueNowPlayingOnMain(elapsedOverride: time)
+                }
+                return ok
+            }
             guard let slice = activeCueSlice else {
                 return player.seek(to: time)
             }
@@ -423,7 +494,7 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     @discardableResult
     func seekForward(_ seconds: Double) -> Bool {
         onMain {
-            guard activeCueSlice != nil else { return player.seekForward(seconds) }
+            guard isSACDActive || activeCueSlice != nil else { return player.seekForward(seconds) }
             return seek(to: currentPlaybackProgress + seconds)
         }
     }
@@ -431,7 +502,7 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     @discardableResult
     func seekBackward(_ seconds: Double) -> Bool {
         onMain {
-            guard activeCueSlice != nil else { return player.seekBackward(seconds) }
+            guard isSACDActive || activeCueSlice != nil else { return player.seekBackward(seconds) }
             return seek(to: max(0, currentPlaybackProgress - seconds))
         }
     }
@@ -527,15 +598,27 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     // `effectsEnabled`, which would bypass preamp and width too.
     private func pushEQGains() {
         let gains = eqEnabled ? currentEQGains : Self.flatEQGains
-        onMain { player.equalizerGains = gains }
+        let effectivePreamp = effectivePreampGain()
+        onMain {
+            player.equalizerGains = gains
+            sacdSession.setEQ(enabled: eqEnabled, bands: currentEQGains, preamp: effectivePreamp)
+        }
     }
 
     private func pushEffectivePreamp() {
+        let effectivePreamp = effectivePreampGain()
+        onMain {
+            player.preampGain = effectivePreamp
+            sacdSession.setEQ(enabled: eqEnabled, bands: currentEQGains, preamp: effectivePreamp)
+        }
+    }
+
+    fileprivate func effectivePreampGain() -> Float {
         let compensation = EqualizerHeadroomCompensation.gainOffset(
             eqEnabled: eqEnabled,
             gains: currentEQGains
         )
-        onMain { player.preampGain = userPreampGain + compensation }
+        return userPreampGain + compensation
     }
 
     @MainActor
@@ -574,11 +657,67 @@ private extension CrescendoPlaybackBackend {
     }
 
     @MainActor
+    var isSACDActive: Bool {
+        sacdEntryId != nil
+    }
+
+    @MainActor
     func successorEntryOnMain() -> QueueEntry? {
         guard let currentIndex else { return nil }
         let nextIndex = currentIndex + 1
         guard entries.indices.contains(nextIndex) else { return nil }
         return entries[nextIndex]
+    }
+
+    @MainActor
+    func installSACDCallbacksOnMain() {
+        sacdSession.onDidStartPlaying = { [weak self] in
+            guard let self, let id = self.sacdEntryId else { return }
+            if self.startedLogicalEntryId != id {
+                self.startedLogicalEntryId = id
+                self.publishCueNowPlayingOnMain(elapsedOverride: 0, rateOverride: 1)
+                self.backendDelegate?.backendDidStartPlaying(with: id)
+            }
+        }
+        sacdSession.onStateChanged = { [weak self] newState, previous in
+            guard let self, let id = self.sacdEntryId else { return }
+            let mappedNew = Self.mapSACDState(newState)
+            let mappedPrev = Self.mapSACDState(previous)
+            if mappedNew == .playing, self.startedLogicalEntryId != id {
+                self.startedLogicalEntryId = id
+                self.backendDelegate?.backendDidStartPlaying(with: id)
+            }
+            self.publishCueNowPlayingOnMain()
+            self.backendDelegate?.backendStateChanged(entryId: id, with: mappedNew, previous: mappedPrev)
+        }
+        sacdSession.onDidFinishPlaying = { [weak self] progress, duration in
+            guard let self, let id = self.sacdEntryId else { return }
+            self.sacdEntryId = nil
+            if let currentIndex = self.currentIndex, self.entries.indices.contains(currentIndex + 1) {
+                self.backendDelegate?.backendDidFinishPlaying(
+                    entryId: id,
+                    stopReason: .eof,
+                    progress: progress,
+                    duration: duration
+                )
+                self.currentIndex = currentIndex + 1
+                self.startCurrentEntryOnMain(startPaused: false)
+            } else {
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+                self.backendDelegate?.backendStateChanged(entryId: id, with: .stopped, previous: .playing)
+                self.backendDelegate?.backendDidFinishPlaying(
+                    entryId: id,
+                    stopReason: .eof,
+                    progress: progress,
+                    duration: duration
+                )
+            }
+        }
+        sacdSession.onError = { [weak self] error in
+            guard let self, let id = self.sacdEntryId else { return }
+            self.sacdEntryId = nil
+            self.backendDelegate?.backendUnexpectedError(entryId: id, error: .engineError(error))
+        }
     }
 
     @MainActor
@@ -588,21 +727,31 @@ private extension CrescendoPlaybackBackend {
             return
         }
 
-        if let reason = Self.directModeRequirementMessage(for: entry.url) {
-            let previous = Self.mapState(player.state)
-            stopOnMain()
-            if previous != .stopped {
-                backendDelegate?.backendStateChanged(entryId: entry.entryId, with: .stopped, previous: previous)
-            }
-            backendDelegate?.backendUnexpectedError(entryId: entry.entryId, error: .directModeRequired(reason))
-            return
-        }
-
         stopCueEndTimer()
         boundaryHandledEntryId = nil
         startedLogicalEntryId = nil
         primedNextEntryId = nil
         pendingCueSeek = nil
+
+        if let sacd = Self.sacdTarget(for: entry.url) {
+            if let previousPhysical = physicalEntryId {
+                suppressedFinishPhysicalId = previousPhysical
+                physicalEntryId = nil
+                player.stop()
+            }
+            player.nowPlayingInfoEnabled = false
+            sacdEntryId = entry.entryId
+            sacdSession.setVolume(player.volume)
+            sacdSession.setEQ(enabled: eqEnabled, bands: currentEQGains, preamp: effectivePreampGain())
+            sacdSession.load(url: sacd.backingURL, trackNumber: sacd.trackNumber, startPaused: startPaused)
+            publishCueNowPlayingOnMain(elapsedOverride: 0, rateOverride: startPaused ? 0 : 1)
+            return
+        }
+
+        if sacdEntryId != nil {
+            sacdEntryId = nil
+            sacdSession.stop(emitStateChange: false)
+        }
 
         let slice = Self.cueSlice(for: entry.url)
         let playbackURL = slice?.backingURL ?? entry.url
@@ -652,9 +801,17 @@ private extension CrescendoPlaybackBackend {
         primedNextEntryId = nil
         startedLogicalEntryId = nil
         boundaryHandledEntryId = nil
-        let hadCue = activeCueSlice != nil
+        let hadCustomNowPlaying = activeCueSlice != nil || sacdEntryId != nil
+        if let activeSACD = sacdEntryId {
+            let prev = Self.mapSACDState(sacdSession.state)
+            sacdEntryId = nil
+            sacdSession.stop(emitStateChange: false)
+            if prev != .stopped {
+                backendDelegate?.backendStateChanged(entryId: activeSACD, with: .stopped, previous: prev)
+            }
+        }
         player.stop()
-        if hadCue {
+        if hadCustomNowPlaying {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         }
     }
@@ -664,11 +821,11 @@ private extension CrescendoPlaybackBackend {
     /// track, no non-zero CUE start seek on the next track, and not a SACD ISO).
     @MainActor
     func primeableSuccessorOnMain(for current: QueueEntry) -> QueueEntry? {
-        if Self.cueSlice(for: current.url)?.endSeconds != nil {
+        if isSACDActive || Self.cueSlice(for: current.url)?.endSeconds != nil {
             return nil
         }
         guard let next = successorEntryOnMain(),
-              Self.directModeRequirementMessage(for: next.url) == nil,
+              Self.sacdTarget(for: next.url) == nil,
               (Self.cueSlice(for: next.url)?.startSeconds ?? 0) == 0 else {
             return nil
         }
@@ -799,7 +956,8 @@ private extension CrescendoPlaybackBackend {
         }
         let elapsed = elapsedOverride ?? currentPlaybackProgress
         let trackDuration = duration
-        let rate = rateOverride ?? (player.state == .playing ? 1.0 : 0.0)
+        let isCurrentlyPlaying = isSACDActive ? (sacdSession.state == .playing) : (player.state == .playing)
+        let rate = rateOverride ?? (isCurrentlyPlaying ? 1.0 : 0.0)
         var info: [String: Any] = [
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
             MPMediaItemPropertyPlaybackDuration: trackDuration,
@@ -820,18 +978,27 @@ private extension CrescendoPlaybackBackend {
         return CueSlice(backingURL: locator.backingURL, startSeconds: startSeconds, endSeconds: endSeconds)
     }
 
-    static func directModeRequirementMessage(for url: URL) -> String? {
+    static func sacdTarget(for url: URL) -> SACDTarget? {
         let locator = TrackSourceLocator.parse(url)
         switch locator.kind {
-        case .sacd:
-            return "SACD ISO tracks require Direct mode. Turn Direct mode on in Settings to play them."
+        case let .sacd(_, trackNumber):
+            return SACDTarget(backingURL: locator.backingURL, trackNumber: trackNumber)
         case .file:
             if locator.backingURL.pathExtension.lowercased() == "iso" {
-                return "SACD ISO tracks require Direct mode. Turn Direct mode on in Settings to play them."
+                return SACDTarget(backingURL: locator.backingURL, trackNumber: 1)
             }
             return nil
         case .cue:
             return nil
+        }
+    }
+
+    static func mapSACDState(_ state: SACDSharedPlaybackSession.State) -> AudioPlayerState {
+        switch state {
+        case .stopped: return .stopped
+        case .ready: return .ready
+        case .playing: return .playing
+        case .paused: return .paused
         }
     }
 }
@@ -841,6 +1008,7 @@ private extension CrescendoPlaybackBackend {
 extension CrescendoPlaybackBackend {
     @MainActor
     func handleStartPlaying(entryId: CrescendoEntryId) {
+        guard !isSACDActive else { return }
         let wrappedId = AudioEntryId(id: entryId.id)
 
         if wrappedId == primedNextEntryId {
@@ -878,6 +1046,7 @@ extension CrescendoPlaybackBackend {
         from oldState: CrescendoPlayerState,
         to newState: CrescendoPlayerState
     ) {
+        guard !isSACDActive else { return }
         let wrappedId = entryId.map { AudioEntryId(id: $0.id) }
 
         if newState == .paused,
@@ -930,6 +1099,7 @@ extension CrescendoPlaybackBackend {
             suppressedFinishPhysicalId = nil
             return
         }
+        guard !isSACDActive else { return }
 
         let isActivePhysical = wrappedId == physicalEntryId
         let logicalId = isActivePhysical ? (activeEntry?.entryId ?? wrappedId) : wrappedId
@@ -971,6 +1141,7 @@ extension CrescendoPlaybackBackend {
 
     @MainActor
     func handleError(_ error: CrescendoError, entryId: CrescendoEntryId?) {
+        guard !isSACDActive else { return }
         let wrappedId = entryId.map { AudioEntryId(id: $0.id) }
         let logicalId: AudioEntryId?
         if let wrappedId {
@@ -1010,21 +1181,11 @@ extension CrescendoPlaybackBackend {
             primedNextEntryId = nil
         }
         if let idx = entries.firstIndex(where: { $0.entryId == wrappedId }) {
-            let entryURL = entries[idx].url
-            if let message = Self.directModeRequirementMessage(for: entryURL) {
-                Logger.warning("Direct mode required for \(entryURL.lastPathComponent)")
-                backendDelegate?.backendUnexpectedError(entryId: wrappedId, error: .directModeRequired(message))
-                return
-            }
             entries.remove(at: idx)
             if let current = currentIndex, idx < current {
                 currentIndex = current - 1
             }
             syncPrimedSuccessorOnMain()
-        } else if let message = Self.directModeRequirementMessage(for: url) {
-            Logger.warning("Direct mode required for \(url.lastPathComponent)")
-            backendDelegate?.backendUnexpectedError(entryId: wrappedId, error: .directModeRequired(message))
-            return
         }
         Logger.warning("Crescendo skipped \(url.lastPathComponent): \(reason.localizedDescription)")
         backendDelegate?.backendDidSkipQueueEntry(entryId: wrappedId)

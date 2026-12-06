@@ -40,12 +40,12 @@ Direct mode is in **Settings → General → Playback**. Turn on **Direct output
 | --- | --- | --- |
 | Playback | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg), the same path as Petrichor | Core Audio HAL on the device you pick |
 | PCM | Float, mixed with the rest of macOS | Integer samples at the file's rate and bit depth. FLAC, ALAC, WAV, AIFF, CAF, and WavPack (including DXD 32-bit / 384 kHz) stay bit-perfect |
-| DSD | Decoded or converted by the engine | `.dsf`, `.dff`, and stereo **SACD ISO** packed as DoP through DSD256. DSD512 does not play |
+| DSD | `.dsf`/`.dff` decoded by Crescendo; stereo **SACD ISO** decimated to 88.2 kHz PCM | `.dsf`, `.dff`, and stereo **SACD ISO** packed as DoP through DSD256. DSD512 does not play |
 | Processing | Gapless, crossfade, ReplayGain, EQ, spatial audio | Those controls are off. Any of them would break a bit-perfect stream or the DoP markers |
 | Output device | The system output | Any connected output. Nothing is hardcoded to one DAC. Empty choice means the system output |
 | Radio | Crescendo | Direct mode turns off for a stream and comes back for local files |
 
-Stopping Direct mode puts the DAC back into a mixable format and restores the previous default output. SACD ISOs play only in Direct mode, and Geosmin asks you to turn it on. CUE sheets work in both modes. Other formats Direct mode cannot decode ask you to turn it off.
+Stopping Direct mode puts the DAC back into a mixable format and restores the previous default output. Both CUE sheets and SACD ISOs play in either mode. Other formats Direct mode cannot decode ask you to turn it off.
 
 ## Tested on a Topping DX5 II
 
@@ -111,7 +111,7 @@ Geosmin imports Petrichor's formats and adds **SACD ISO**. Direct mode covers th
 | Shorten                 | `.shn`                                              | Lossless              |
 | Musepack                | `.mpc`                                              | Lossy                 |
 | DSD                     | `.dsf` `.dff`                                       | Lossless, DoP through DSD256 in Direct mode |
-| **SACD ISO**            | `.iso`                                              | Lossless, stereo area only. Uncompressed DSD and DST-compressed DSD64 play as DoP in Direct mode |
+| **SACD ISO**            | `.iso`                                              | Lossless, stereo area only. Uncompressed DSD and DST-compressed DSD64 play as 88.2 kHz PCM normally or as DoP in Direct mode |
 | WMA                     | `.wma`                                              | Lossy †               |
 | AC-3                    | `.ac3`                                              | Lossy                 |
 | E-AC-3                  | `.eac3` `.ec3`                                      | Lossy                 |
