@@ -40,7 +40,7 @@ Direct mode is in **Settings → General → Playback**. Turn on **Direct output
 | --- | --- | --- | --- |
 | Playback | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg) | Same Crescendo path | Core Audio HAL on the device you pick |
 | PCM | Float, mixed with the rest of macOS | Float, mixed with the rest of macOS | Integer samples at the file's rate and bit depth. FLAC, ALAC, WAV, AIFF, CAF, and WavPack (including DXD 32-bit / 384 kHz) stay bit-perfect |
-| DSD | Decoded or converted by the engine | Same | `.dsf`, `.dff`, and stereo **SACD ISO** (uncompressed DSD and DST-compressed DSD64) packed as DoP through DSD256. DSD512 goes out as native DSD, because DoP would need a PCM rate Core Audio will not open |
+| DSD | Decoded or converted by the engine | Same | `.dsf`, `.dff`, and stereo **SACD ISO** (uncompressed DSD and DST-compressed DSD64) packed as DoP through DSD256. DSD512 does not play: DoP would need 1.4112 MHz, which Core Audio will not open, and macOS will not release the USB interface used for native DSD |
 | Processing | Gapless, crossfade, ReplayGain, EQ, spatial audio | Same | Those controls are off. Any of them would break a bit-perfect stream or the DoP markers |
 | Output device | The system output | The system output | Any connected output. Nothing is hardcoded to one DAC. Empty choice means the system output |
 | Radio | Crescendo | Crescendo | Direct mode turns off for a stream and comes back for local files |
@@ -64,7 +64,7 @@ Direct mode was hardware-tested on a **Topping DX5 II** (USB, XMOS XU316). While
 
 CUE sheets were checked too: consecutive tracks on one WavPack image, and the last track of one image into the first track of the next, both spliced gaplessly with the DX5 II left running at 384 kHz. Pause, stop, and playing the same file again were checked on the 44.1 kHz FLAC and the DSD256 file.
 
-DoP packs 16 DSD bits into each 24-bit PCM sample, so the PCM rate is the DSD rate divided by 16. DSD256 (11.2896 MHz) is a 705.6 kHz PCM stream, which is what the DX5 II locked to above. DSD512 (22.5792 MHz) would need a 1.4112 MHz PCM stream. Core Audio's PCM ceiling is 768 kHz, so that stream cannot be opened. The ceiling is in macOS. DSD512 is sent as native DSD on the DAC's USB interface, and the file is left as DSD.
+DoP packs 16 DSD bits into each 24-bit PCM sample, so the PCM rate is the DSD rate divided by 16. DSD256 (11.2896 MHz) is a 705.6 kHz PCM stream, which is what the DX5 II locked to above. DSD512 (22.5792 MHz) would need a 1.4112 MHz PCM stream. Core Audio's PCM ceiling is 768 kHz, so that stream cannot be opened. The DX5 II has a native USB DSD setting, and Geosmin tries it. On this Mac, `usbaudiod` keeps the interface, the open fails, and `01. IT'S ONLY LOVE.dsf` stops with "needs native USB path". The DAC stays on Core Audio.
 
 ## Summary
 
