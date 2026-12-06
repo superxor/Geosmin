@@ -3,6 +3,7 @@
 <div>
 <h3>Geosmin</h3>
 <p>A bit-perfect offline music player for macOS, by superxor. A fork of <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a>.</p>
+<p>The name comes from <a href="https://en.wikipedia.org/wiki/Geosmin">geosmin</a> (/dʒiˈɒzmɪn/ jee-OZ-min), a chemical with a distinct earthy or musty odor.</p>
 </div>
 
 <br/><br/>
