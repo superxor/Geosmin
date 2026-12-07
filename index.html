@@ -3,47 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Geosmin — macOS music player</title>
-  <meta name="description" content="Offline music player for macOS. Bit-perfect Direct output to a DAC, CUE sheets, and stereo SACD ISO.">
+  <title>Geosmin for macOS</title>
+  <meta name="description" content="Offline macOS music player forked from Petrichor, with bit-perfect Direct output to USB DACs, CUE sheets, and stereo SACD ISO support.">
   <link rel="icon" href="icon.png">
-  <meta name="theme-color" content="#1c1c1e">
+  <meta name="theme-color" content="#161618">
   <style>
     :root {
       color-scheme: dark;
       --bg: #161618;
-      --panel: #232326;
-      --line: rgba(255, 255, 255, 0.08);
-      --text: #f5f5f7;
-      --muted: #98989d;
-      --blue: #0a84ff;
-      --blue-press: #0071e3;
+      --panel: #202023;
+      --line: rgba(255, 255, 255, 0.09);
+      --text: #f2f2f5;
+      --muted: #a1a1a8;
+      --blue: #2f8cff;
+      --blue-hover: #1a78eb;
     }
 
     * { box-sizing: border-box; }
-
     html, body { margin: 0; }
 
     body {
       background: var(--bg);
       color: var(--text);
-      font: 17px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
     }
 
     a { color: var(--blue); text-decoration: none; }
     a:hover { text-decoration: underline; }
 
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
     header {
-      position: sticky;
-      top: 0;
-      z-index: 2;
+      border-bottom: 1px solid var(--line);
+      padding: 16px 0;
+    }
+
+    .bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 14px 28px;
-      background: rgba(22, 22, 24, 0.86);
-      backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--line);
     }
 
     .brand {
@@ -52,7 +55,7 @@
       gap: 10px;
       color: var(--text);
       font-weight: 600;
-      letter-spacing: -0.01em;
+      font-size: 16px;
     }
 
     .brand img {
@@ -61,220 +64,236 @@
       border-radius: 7px;
     }
 
-    nav { display: flex; gap: 18px; align-items: center; }
-    nav a { color: var(--muted); font-size: 14px; }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 14px;
+    }
+
+    nav a { color: var(--muted); }
     nav a:hover { color: var(--text); text-decoration: none; }
 
-    .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
-
-    .hero { padding: 72px 0 28px; text-align: center; }
+    .intro {
+      padding: 48px 0 20px;
+    }
 
     h1 {
       margin: 0 0 12px;
-      font-size: 56px;
-      line-height: 1.05;
-      letter-spacing: -0.03em;
+      font-size: 40px;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
       font-weight: 650;
     }
 
-    .lede {
-      max-width: 38em;
-      margin: 0 auto 28px;
+    .summary {
+      max-width: 62ch;
+      margin: 0 0 22px;
       color: var(--muted);
-      font-size: 19px;
+      font-size: 18px;
     }
 
-    .actions { display: flex; justify-content: center; gap: 12px; margin-bottom: 48px; }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 32px;
+    }
 
-    .button {
+    .btn {
       display: inline-block;
-      padding: 10px 18px;
-      border-radius: 980px;
+      padding: 9px 16px;
+      border-radius: 8px;
       background: var(--blue);
-      color: white;
-      font-size: 15px;
+      color: #fff;
+      font-size: 14px;
       font-weight: 560;
     }
 
-    .button:hover { background: var(--blue-press); text-decoration: none; }
+    .btn:hover { background: var(--blue-hover); text-decoration: none; }
 
-    .button.quiet {
-      background: transparent;
+    .btn.secondary {
+      background: var(--panel);
       color: var(--text);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+      border: 1px solid var(--line);
     }
 
-    .button.quiet:hover { background: rgba(255, 255, 255, 0.06); }
+    .btn.secondary:hover { background: #29292d; }
+
+    figure {
+      margin: 0;
+    }
 
     .shot {
-      margin: 0;
-      border-radius: 12px;
-      overflow: hidden;
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
       border: 1px solid var(--line);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
     }
 
-    .shot img { display: block; width: 100%; height: auto; }
+    figcaption {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
 
-    section { padding: 72px 0; }
+    section {
+      padding: 48px 0;
+      border-top: 1px solid var(--line);
+    }
 
     h2 {
       margin: 0 0 12px;
-      font-size: 28px;
+      font-size: 24px;
       letter-spacing: -0.02em;
-    }
-
-    .split {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 40px;
-      align-items: center;
+      font-weight: 620;
     }
 
     p { margin: 0 0 14px; }
     .muted { color: var(--muted); }
 
+    .split {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 32px;
+      align-items: start;
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 18px;
+      margin-top: 16px;
       font-size: 14px;
     }
 
     th, td {
       text-align: left;
-      padding: 8px 10px;
+      padding: 8px 10px 8px 0;
       border-bottom: 1px solid var(--line);
       vertical-align: top;
     }
 
-    th { color: var(--muted); font-weight: 560; }
-
-    .points {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 16px;
+    th {
+      color: var(--muted);
+      font-weight: 560;
     }
 
-    .points article {
+    .install {
       background: var(--panel);
-      border-radius: 12px;
-      padding: 18px 18px 8px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 20px 22px;
     }
 
-    .points h3 { margin: 0 0 8px; font-size: 16px; }
-
-    .note {
-      background: var(--panel);
-      border-radius: 12px;
-      padding: 22px 24px;
+    .install h2 {
+      font-size: 19px;
+      margin-bottom: 8px;
     }
 
-    ol { margin: 8px 0 0; padding-left: 1.2em; color: var(--muted); }
-    ol li { margin: 6px 0; }
+    .install p:last-child { margin-bottom: 0; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9em;
+      color: var(--text);
+    }
 
     footer {
       padding: 28px 0 48px;
+      border-top: 1px solid var(--line);
       color: var(--muted);
       font-size: 13px;
-      border-top: 1px solid var(--line);
     }
 
     footer p { margin: 0; }
 
     @media (max-width: 760px) {
-      h1 { font-size: 40px; }
-      .split, .points { grid-template-columns: 1fr; }
-      header { padding: 12px 16px; }
-      .hero { padding-top: 40px; }
+      h1 { font-size: 32px; }
+      .split { grid-template-columns: 1fr; }
+      .intro { padding-top: 32px; }
+      section { padding: 36px 0; }
     }
   </style>
 </head>
 <body>
   <header>
-    <a class="brand" href="./">
-      <img src="icon.png" alt="">
-      Geosmin
-    </a>
-    <nav>
-      <a href="#direct">Direct mode</a>
-      <a href="https://github.com/superxor/Geosmin">GitHub</a>
-      <a class="button" href="https://github.com/superxor/Geosmin/releases/latest">Download</a>
-    </nav>
+    <div class="wrap bar">
+      <a class="brand" href="./">
+        <img src="icon.png" alt="">
+        Geosmin
+      </a>
+      <nav>
+        <a href="#direct">Direct mode</a>
+        <a href="#library">Library &amp; formats</a>
+        <a href="https://github.com/superxor/Geosmin">GitHub</a>
+        <a href="https://github.com/superxor/Geosmin/releases/latest">Releases</a>
+      </nav>
+    </div>
   </header>
 
-  <main>
-    <div class="wrap hero">
+  <main class="wrap">
+    <div class="intro">
       <h1>Geosmin</h1>
-      <p class="lede">An offline music player for macOS. It plays your library the usual way, and it can send a file bit-perfect to a DAC.</p>
+      <p class="summary">An offline macOS music player forked from <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a>. Plays your local library normally, or switches to Direct mode to send bit-perfect PCM and DoP straight to an external USB DAC.</p>
       <div class="actions">
-        <a class="button" href="https://github.com/superxor/Geosmin/releases/latest">Download for Mac</a>
-        <a class="button quiet" href="https://github.com/superxor/Geosmin">View source</a>
+        <a class="btn" href="https://github.com/superxor/Geosmin/releases/latest">Download DMG</a>
+        <a class="btn secondary" href="https://github.com/superxor/Geosmin">Source on GitHub</a>
       </div>
-      <figure class="shot">
-        <img src="images/player.jpg" alt="Geosmin playing a stereo SACD ISO in Direct mode, DoP at 176.4 kHz.">
+      <figure>
+        <img class="shot" src="images/player.jpg" alt="Geosmin playing a stereo SACD ISO in Direct mode via DoP at 176.4 kHz">
+        <figcaption>Playing a DST-compressed stereo SACD ISO in Direct mode (DSD64 via DoP at 176.4 kHz).</figcaption>
       </figure>
     </div>
 
     <section id="direct">
-      <div class="wrap split">
+      <div class="split">
         <div>
-          <h2>Direct output to a DAC</h2>
-          <p class="muted">Direct mode takes the output device and sends integer PCM or DSD-over-PCM at the file’s rate. macOS mixing, resampling, EQ, crossfade, ReplayGain, and software volume stay out of the path.</p>
-          <p class="muted">Turn it on in Settings → General → Playback, then pick the device. The line under the menu shows what was opened, for example <em>96 kHz / 24-bit, bit-perfect</em>.</p>
+          <h2>Direct mode</h2>
+          <p class="muted">Turn on <strong>Direct output to DAC</strong> in Settings → General → Playback and pick your output device. Geosmin locks the DAC in Core Audio hog mode and sends integer PCM or DoP at the file's native sample rate, bypassing macOS mixing, resampling, EQ, crossfade, ReplayGain, and software volume.</p>
+          <p class="muted">When playback stops or you turn Direct mode off, the DAC goes back to normal mixable output and macOS restores your previous default device.</p>
           <table>
             <thead>
-              <tr><th></th><th>Normal</th><th>Direct</th></tr>
+              <tr><th></th><th>Normal mode</th><th>Direct mode</th></tr>
             </thead>
             <tbody>
-              <tr><td>PCM</td><td>Mixed with the rest of macOS</td><td>Integer, at the file’s rate and bit depth</td></tr>
-              <tr><td>DSD</td><td>Decoded to PCM</td><td>DoP through DSD256</td></tr>
-              <tr><td>SACD ISO</td><td>88.2 kHz PCM</td><td>DoP, stereo area</td></tr>
-              <tr><td>CUE sheets</td><td>Gapless</td><td>Gapless</td></tr>
+              <tr><td>PCM</td><td>32-bit float via macOS mixer</td><td>Bit-perfect integer PCM up to 32-bit / 384 kHz</td></tr>
+              <tr><td>DSD</td><td>Decoded to PCM</td><td>DoP up to DSD256 (<code>.dsf</code>, <code>.dff</code>)</td></tr>
+              <tr><td>SACD ISO</td><td>88.2 kHz PCM (stereo area)</td><td>DoP at 176.4 kHz (raw DSD &amp; DST)</td></tr>
+              <tr><td>CUE sheets</td><td>Gapless across tracks &amp; sides</td><td>Gapless across tracks &amp; sides</td></tr>
+              <tr><td>Radio</td><td>Crescendo</td><td>Falls back to Crescendo automatically</td></tr>
             </tbody>
           </table>
         </div>
-        <figure class="shot">
-          <img src="images/settings.jpg" alt="Settings with Direct output to DAC on and a Topping DX5 II selected.">
+        <figure>
+          <img class="shot" src="images/settings.jpg" alt="Geosmin Settings showing Direct output to DAC enabled with a Topping DX5 II selected">
+          <figcaption>Hardware-tested on a Topping DX5 II across FLAC, 384 kHz WavPack DXD, DSD256, and DST SACD ISOs.</figcaption>
         </figure>
       </div>
     </section>
 
-    <section>
-      <div class="wrap">
-        <div class="points">
-          <article>
-            <h3>Library</h3>
-            <p class="muted">Folders, albums, artists, a queue you can drag, playlists, smart playlists, lyrics, and internet radio. A fork of <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a>.</p>
-          </article>
-          <article>
-            <h3>CUE sheets</h3>
-            <p class="muted">Each track is imported from the INDEX times. Consecutive tracks stay gapless, including the break from one disc image to the next.</p>
-          </article>
-          <article>
-            <h3>SACD ISO</h3>
-            <p class="muted">Stereo area only, raw DSD and DST. The multichannel area is left alone, and a normal ISO that is not an SACD is ignored.</p>
-          </article>
-        </div>
-      </div>
+    <section id="library">
+      <h2>Library &amp; formats</h2>
+      <p class="muted">Everything from Petrichor is still there: folder-based library scanning, albums/artists/genres views, drag-and-drop queue, smart playlists, synced lyrics, mini player, 10-band EQ, ReplayGain, and internet radio.</p>
+      <p class="muted">Geosmin adds CUE sheet splitting and stereo SACD ISO playback (both raw DSD and DST-compressed). Both work with Direct mode on or off, and ordinary non-SACD <code>.iso</code> files are ignored. DSD512 is not supported over DoP because it would need a 1.4112 MHz PCM stream, above Core Audio's 768 kHz ceiling.</p>
+      <figure style="margin-top: 24px;">
+        <img class="shot" src="images/discover.jpg" alt="Geosmin Discover view showing featured artists, decades, genres, and recent tracks">
+        <figcaption>Discover view and sidebar browsing.</figcaption>
+      </figure>
     </section>
 
     <section>
-      <div class="wrap note">
-        <h2>First launch</h2>
-        <p class="muted">The disk image is ad-hoc signed, so Gatekeeper blocks the first open.</p>
-        <ol>
-          <li>Open the DMG and drag Geosmin to Applications.</li>
-          <li>Try to launch it. macOS refuses that launch.</li>
-          <li>Open System Settings → Privacy &amp; Security and click Open Anyway.</li>
-        </ol>
+      <div class="install">
+        <h2>Opening the unsigned DMG</h2>
+        <p class="muted">I don't have a paid Apple Developer account, so builds are ad-hoc signed and Gatekeeper will block the first launch. Drag Geosmin to Applications, try opening it once so macOS registers the block, then open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</p>
       </div>
     </section>
   </main>
 
   <footer>
     <div class="wrap">
-      <p>macOS 15 or later, Apple silicon. MIT license. Named after <a href="https://en.wikipedia.org/wiki/Geosmin">geosmin</a>, the smell of rain on dry soil.</p>
+      <p>Requires macOS 15 or later on Apple silicon. MIT license. Named after <a href="https://en.wikipedia.org/wiki/Geosmin">geosmin</a>, the compound behind the smell of rain on soil.</p>
     </div>
   </footer>
 </body>
