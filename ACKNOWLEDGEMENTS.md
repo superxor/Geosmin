@@ -1,22 +1,21 @@
 # License & Acknowledgements
 
-Petrichor's own source code is licensed under the [MIT License](./LICENSE). The app also relies on open source software and third-party services; this document contains the required notices and license information for those components.
+Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by Kushal Pandya. Geosmin's own source code — including the `DirectAudio` playback engine and the ScarletBook SACD ISO / DST decoder (`CSACD`) — is licensed under the [MIT License](./LICENSE) (Copyright (c) 2025–2026 Kushal Pandya; Copyright (c) 2026 superxor).
+
+The app also relies on open source software and third-party services. This document contains the required notices and license information for those components.
 
 ## At a Glance
 
 | Component | License | Notes |
 | --- | --- | --- |
-| **Petrichor** | MIT | The app's own source code |
-| **CrescendoKit** (Crescendo) | Proprietary | Playback engine + metadata reader (binary xcframeworks) |
+| **Geosmin** (fork of Petrichor) | MIT | App source, `DirectAudio`, and `CSACD` |
+| **CrescendoKit** (Crescendo) | Proprietary | Normal-mode playback engine + metadata reader (binary xcframeworks) |
 | &nbsp;&nbsp;↳ FFmpeg (via CFFmpeg) | LGPL-2.1-or-later | Dynamically linked through CrescendoKit |
 | &nbsp;&nbsp;↳ TagLib | MPL-1.1 | Statically embedded in `Crescendo.xcframework` |
 | **GRDB.swift** | MIT | SQLite database layer (SPM dependency) |
-| **WavPack (`libwavpack`)** | BSD-3-Clause | Lossless WavPack PCM/DSD decoder in `DirectAudio` |
-| **Sparkle** | MIT | App update framework (SPM dependency) |
-| **Sluice** | MIT | Backend service powering the Report a Problem feature |
-| **Data sources** | CC0 / API terms | Online metadata, images, and lyrics |
-
-The app source itself is distributed under the MIT License; every other row above is a third-party component that is not part of Petrichor's own licensed code.
+| **WavPack (`libwavpack`)** | BSD-3-Clause | Lossless WavPack PCM/DSD decoder vendored under `DirectAudio/Sources/CWavPack` |
+| **Sluice** | MIT | Optional backend service powering Report a Problem |
+| **Data sources** | CC0 / API terms | Optional online metadata, images, and lyrics |
 
 ---
 
@@ -24,13 +23,13 @@ The app source itself is distributed under the MIT License; every other row abov
 
 ### CrescendoKit
 
-Petrichor's playback engine and its scan-time metadata reader are provided by Crescendo, distributed via the CrescendoKit package as dynamically linked, embedded xcframeworks. Core Crescendo is proprietary software.
+Geosmin's normal-mode playback engine and scan-time metadata reader are provided by Crescendo, distributed via the CrescendoKit package as dynamically linked, embedded xcframeworks. Core Crescendo is proprietary software.
 
 - **Source**: https://github.com/kushalpandya/CrescendoKit
-- **License**: Proprietary (binary distribution; see the CrescendoKit LICENSE)
+- **License**: Proprietary (binary distribution; see the CrescendoKit EULA)
 - **Copyright**: Copyright (c) Kushal Pandya
 
-CrescendoKit ships two open source components, on different terms. Neither extends to Petrichor's MIT-licensed source code: Petrichor links both xcframeworks dynamically and compiles neither into its own binary.
+CrescendoKit ships two open source components on different terms. Neither extends to Geosmin's MIT-licensed source code, since Geosmin links both xcframeworks dynamically and compiles neither into its own binary.
 
 #### FFmpeg (via CFFmpeg)
 
@@ -38,7 +37,7 @@ CrescendoKit ships two open source components, on different terms. Neither exten
 - **License**: LGPL-2.1-or-later
 - **Copyright**: Copyright (c) The FFmpeg developers
 
-Shipped as its own xcframework, built LGPL-only (no GPL or non-free components) and dynamically linked, so it stays replaceable per LGPL section 6.
+Shipped as its own xcframework, built LGPL-only (no GPL or non-free components) and dynamically linked so it stays replaceable per LGPL section 6.
 
 #### TagLib
 
@@ -46,11 +45,49 @@ Shipped as its own xcframework, built LGPL-only (no GPL or non-free components) 
 - **License**: MPL-1.1 (elected; TagLib is dual-licensed MPL-1.1 / LGPL-2.1)
 - **Copyright**: Copyright (c) Scott Wheeler and contributors
 
-Used to read audio file metadata at scan time. TagLib is linked **statically** into `Crescendo.xcframework`, making that a mixed-license artifact: the MPL's file-level copyleft covers TagLib's own sources, which are used unmodified and excluded from the Crescendo EULA, and not the proprietary Crescendo code in the same binary. `COPYING.MPL` and `TagLib-NOTICE.txt` are carried inside the framework's `Resources/`, and each CrescendoKit release attaches the verified TagLib source archive as the corresponding source.
+Used to read audio file metadata at scan time. TagLib is linked **statically** into `Crescendo.xcframework`, making that a mixed-license artifact: the MPL's file-level copyleft covers TagLib's own unmodified sources (excluded from the Crescendo EULA) and not the proprietary Crescendo code beside them. `COPYING.MPL` and `TagLib-NOTICE.txt` ship inside the framework's `Resources/`, and each CrescendoKit release attaches the corresponding TagLib source archive.
 
-### MIT-Licensed Dependencies
+### WavPack (`libwavpack` 5.9.0)
 
-GRDB.swift and Sparkle are each licensed under the MIT License, reproduced once below:
+Used by `DirectAudio` (`DirectAudio/Sources/CWavPack`) to decode WavPack PCM (including 32-bit / 384 kHz DXD) and WavPack DSD bit-perfectly in Direct mode.
+
+- **Source**: https://github.com/dbry/WavPack
+- **License**: BSD-3-Clause
+- **Copyright**: Copyright (c) 1998 - 2025 David Bryant
+
+```
+Copyright (c) 1998 - 2025 David Bryant
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the copyright holder nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### GRDB.swift
+
+- **Source**: https://github.com/groue/GRDB.swift
+- **License**: MIT
+- **Copyright**: Copyright (c) 2015-2025 Gwendal Roué
 
 ```
 MIT License
@@ -74,16 +111,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-#### GRDB.swift
-
-- **Source**: https://github.com/groue/GRDB.swift
-- **Copyright**: Copyright (c) 2015-2025 Gwendal Roué
-
-#### Sparkle
-
-- **Source**: https://github.com/sparkle-project/Sparkle
-- **Copyright**: Copyright (c) 2006-2025 Andy Matuschak, Kornel Lesiński, and contributors
-
 ---
 
 ## Integrations & Data Sources
@@ -91,25 +118,21 @@ SOFTWARE.
 ### Integrations
 
 - **Sluice** - https://github.com/kushalpandya/Sluice
-  - Report-triage backend that powers Petrichor's Report a Problem feature.
-  - License: MIT
+  - Optional report-triage backend powering Report a Problem (MIT).
 - **Last.fm** - https://www.last.fm/
-  - Used to fetch artist biography summaries.
+  - Optional scrobbling and artist biography summaries.
 - **LRCLIB** - https://lrclib.net/
-  - Used to fetch song lyrics when not available locally.
+  - Optional song lyrics lookup when lyrics are not available locally.
 
 ### Data sources
 
 - **MusicBrainz** - https://musicbrainz.org/
-  - Used to search for artist identifiers and Wikidata links.
-  - Licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+  - Used to search for artist identifiers and Wikidata links ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
 - **Wikidata / Wikimedia Commons** - https://www.wikidata.org/
-  - Used to resolve artist images from Wikidata entities.
-  - Licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+  - Used to resolve artist images from Wikidata entities ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
 - **TMDB (The Movie Database)** - https://www.themoviedb.org/
-  - Used as a fallback source for artist images.
-  - This product uses the TMDB API but is not endorsed or certified by TMDB.
+  - Used as a fallback source for artist images. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ---
 
-_Last Updated: August 2026_
+_Last Updated: December 2026_
