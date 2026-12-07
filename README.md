@@ -41,7 +41,7 @@ You can toggle it in **Settings → General → Playback** under **Direct output
 | | Normal mode | Direct mode |
 | --- | --- | --- |
 | Engine | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg) | Core Audio HAL (exclusive hog mode) |
-| PCM | 32-bit float through the macOS mixer | Bit-perfect integer PCM at native sample rate and bit depth (FLAC, ALAC, WAV, AIFF, CAF, WavPack including 32-bit / 384 kHz DXD) |
+| PCM | 32-bit float through the macOS mixer | Bit-perfect integer PCM at native sample rate and bit depth, up to 32-bit / 768 kHz (FLAC, ALAC, WAV, AIFF, CAF, WavPack) |
 | DSD | `.dsf`/`.dff` decoded by Crescendo; stereo SACD ISO decimated to 88.2 kHz PCM | `.dsf`, `.dff`, and stereo SACD ISO over DoP up to DSD256 |
 | DSP | Gapless, crossfade, ReplayGain, 10-band EQ, spatial audio | Disabled so the stream stays bit-exact |
 | Output | macOS system output | Any connected Core Audio device (or system output if unset) |
@@ -92,7 +92,7 @@ Good file tags help a lot with library grouping and search.
 | WAV / Wave64 | `.wav` `.w64` | Lossless |
 | AIFF | `.aiff` `.aif` | Lossless |
 | APE (Monkey's Audio) | `.ape` | Lossless |
-| WavPack | `.wv` | Lossless, including 32-bit / 384 kHz DXD |
+| WavPack | `.wv` | Lossless; bit-perfect in Direct mode up to 32-bit / 768 kHz |
 | TTA / TAK / Shorten | `.tta` `.tak` `.shn` | Lossless |
 | Musepack | `.mpc` | Lossy |
 | DSD | `.dsf` `.dff` | Lossless; DoP up to DSD256 in Direct mode |
