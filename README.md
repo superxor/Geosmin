@@ -126,3 +126,5 @@ Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by K
 - GRDB.swift is MIT.
 
 See [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) for the full list of third-party licenses.
+
+Geosmin is free and 100% open source. There is no analytics collection and no ads.
