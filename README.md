@@ -2,7 +2,7 @@
 
 <div>
 <h3>Geosmin</h3>
-<p>An offline macOS music player forked from <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a>, with bit-perfect Direct output to USB DACs, CUE sheet playback, and stereo SACD ISO support.</p>
+<p>An offline macOS music player for audiophiles, forked from <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a>, with bit-perfect Direct output to USB DACs, CUE sheet playback, and stereo SACD ISO support.</p>
 <p>Named after <a href="https://en.wikipedia.org/wiki/Geosmin">geosmin</a>, the compound behind the smell of rain on soil (petrichor).</p>
 </div>
 
