@@ -35,7 +35,7 @@ Geosmin keeps everything from Petrichor (library browsing, queue, lyrics, smart 
 You can toggle it in **Settings → General → Playback** under **Direct output to DAC** and choose a specific device (or leave it on **System output**). While playing, the status line beneath the picker shows the active stream format, e.g. `96 kHz / 24-bit, bit-perfect`.
 
 <p align="center">
-<img src="images/settings.jpg" width="520" alt="Settings General tab showing Direct output to DAC enabled with DX5 II selected"/>
+<img src="images/settings.jpg" width="520" alt="Settings with Direct output to DAC on; PCM in Direct mode is bit-perfect up to 32-bit / 768 kHz when the file and DAC support it"/>
 </p>
 
 | | Normal mode | Direct mode |
