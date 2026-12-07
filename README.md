@@ -2,8 +2,8 @@
 
 <div>
 <h3>Geosmin</h3>
-<p>An offline music player for macOS, by superxor. A fork of <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a>. Direct mode plays bit-perfect to a DAC you choose.</p>
-<p>The name comes from <a href="https://en.wikipedia.org/wiki/Geosmin">geosmin</a> (/dʒiˈɒzmɪn/ jee-OZ-min), a chemical with a distinct earthy or musty odor.</p>
+<p>An offline macOS music player forked from <a href="https://github.com/kushalpandya/Petrichor">Petrichor</a>, with bit-perfect Direct output to USB DACs, CUE sheet playback, and stereo SACD ISO support.</p>
+<p>Named after <a href="https://en.wikipedia.org/wiki/Geosmin">geosmin</a>, the compound behind the smell of rain on soil (petrichor).</p>
 </div>
 
 <br/><br/>
@@ -16,7 +16,7 @@
 <br/>
 <br/>
 
-<img src="images/player.jpg" width="824" alt="Geosmin playing a stereo SACD ISO. Direct mode is on, Ein feste Burg is selected, and the transport shows DSD64 via DoP at 176.4 kHz, bit-perfect."/><br/>
+<img src="images/player.jpg" width="824" alt="Geosmin playing a stereo SACD ISO in Direct mode via DoP at 176.4 kHz"/><br/>
 
 </div>
 
@@ -24,140 +24,105 @@
 
 ## Download
 
-The current disk image is on the [releases page](https://github.com/superxor/Geosmin/releases). There is no paid Apple Developer account, so the DMG is unsigned and Gatekeeper blocks the first open. Open the DMG, drag Geosmin to Applications, and try to launch it. macOS refuses that launch. Open System Settings → Privacy & Security and click Open Anyway.
+Grab the latest DMG from the [releases page](https://github.com/superxor/Geosmin/releases).
 
-## What Geosmin changes
+I don't have a paid Apple Developer account, so builds are ad-hoc signed and Gatekeeper will block the first launch. Drag Geosmin into Applications, try opening it once so macOS registers the block, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
-Geosmin keeps Petrichor's library, queue, lyrics, playlists, and radio, and adds a **Direct** output path that sends the file to a chosen DAC without a mixer, resampler, or software volume in the way.
+## Direct mode
 
-Direct mode is in **Settings → General → Playback**. Turn on **Direct output to DAC** and pick the device from **Output device**. **System output** follows whatever macOS is using. While a file plays, the line under the device shows the stream that was opened, for example `96 kHz / 24-bit, bit-perfect`.
+Geosmin keeps everything from Petrichor (library browsing, queue, lyrics, smart playlists, internet radio) and adds a **Direct** playback path that takes exclusive control of a Core Audio output and sends integer PCM or DoP straight to your DAC, bypassing macOS mixing, resampling, and software volume.
+
+You can toggle it in **Settings → General → Playback** under **Direct output to DAC** and choose a specific device (or leave it on **System output**). While playing, the status line beneath the picker shows the active stream format, e.g. `96 kHz / 24-bit, bit-perfect`.
 
 <p align="center">
-<img src="images/settings.jpg" width="520" alt="Settings, General tab. Direct output to DAC is on, and the output device menu has DX5 II selected."/>
+<img src="images/settings.jpg" width="520" alt="Settings General tab showing Direct output to DAC enabled with DX5 II selected"/>
 </p>
 
-| | Normal, Direct off | Direct mode on |
+| | Normal mode | Direct mode |
 | --- | --- | --- |
-| Playback | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg), the same path as Petrichor | Core Audio HAL on the device you pick |
-| PCM | Float, mixed with the rest of macOS | Integer samples at the file's rate and bit depth. FLAC, ALAC, WAV, AIFF, CAF, and WavPack (including DXD 32-bit / 384 kHz) stay bit-perfect |
-| DSD | `.dsf`/`.dff` decoded by Crescendo; stereo **SACD ISO** decimated to 88.2 kHz PCM | `.dsf`, `.dff`, and stereo **SACD ISO** packed as DoP through DSD256. DSD512 does not play |
-| Processing | Gapless, crossfade, ReplayGain, EQ, spatial audio | Those controls are off. Any of them would break a bit-perfect stream or the DoP markers |
-| Output device | The system output | Any connected output. Nothing is hardcoded to one DAC. Empty choice means the system output |
-| Radio | Crescendo | Direct mode turns off for a stream and comes back for local files |
+| Engine | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg) | Core Audio HAL (exclusive hog mode) |
+| PCM | 32-bit float through the macOS mixer | Bit-perfect integer PCM at native sample rate and bit depth (FLAC, ALAC, WAV, AIFF, CAF, WavPack including 32-bit / 384 kHz DXD) |
+| DSD | `.dsf`/`.dff` decoded by Crescendo; stereo SACD ISO decimated to 88.2 kHz PCM | `.dsf`, `.dff`, and stereo SACD ISO over DoP up to DSD256 |
+| DSP | Gapless, crossfade, ReplayGain, 10-band EQ, spatial audio | Disabled so the stream stays bit-exact |
+| Output | macOS system output | Any connected Core Audio device (or system output if unset) |
+| Radio | Crescendo | Automatically falls back to Crescendo for streams |
 
-Stopping Direct mode puts the DAC back into a mixable format and restores the previous default output. Both CUE sheets and SACD ISOs play in either mode. Other formats Direct mode cannot decode ask you to turn it off.
+When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like APE or WMA), Geosmin will prompt you to turn Direct mode off.
 
-## Tested on a Topping DX5 II
+## Hardware testing
 
-Direct mode was hardware-tested on a **Topping DX5 II** (USB, XMOS XU316). While each file played, Core Audio reported the DX5 II as the running device, hogged by Geosmin, with both the physical and virtual stream formats locked to non-mixable integer PCM. The DAC's own display matched the file.
+Direct mode has been verified on a **Topping DX5 II** (USB, XMOS XU316) with Core Audio hog mode active and both physical and virtual stream formats locked to non-mixable integer PCM matching the DAC's display:
 
-| File | What the DX5 II locked to |
+| Source | DAC lock |
 | --- | --- |
-| 16-bit / 44.1 kHz FLAC | 44.1 kHz, 24-bit integer container |
-| 24-bit / 96 kHz FLAC | 96 kHz, 24-bit integer |
-| DSD128 `.dsf` | DoP at 352.8 kHz, shown as DSD 5.64 MHz, with sound |
-| DSD256 `.dsf` | DoP at 705.6 kHz, shown as DSD 11.28 MHz, with sound |
-| **WavPack DXD** 32-bit / 384 kHz `.wv` | 384 kHz, 32-bit integer, bit-exact against an FFmpeg decode |
-| **SACD ISO** stereo, DST-compressed DSD64 `.iso` | DoP at 176.4 kHz, shown as DSD 2.82 MHz, DST decoded bit-exact against FFmpeg's `dstdec` |
+| 16-bit / 44.1 kHz FLAC | 44.1 kHz (24-bit integer container) |
+| 24-bit / 96 kHz FLAC | 96 kHz / 24-bit integer |
+| DSD128 `.dsf` | DoP at 352.8 kHz (DSD 5.64 MHz) |
+| DSD256 `.dsf` | DoP at 705.6 kHz (DSD 11.28 MHz) |
+| WavPack DXD 32-bit / 384 kHz `.wv` | 384 kHz / 32-bit integer (bit-exact vs FFmpeg) |
+| Stereo SACD ISO (DST-compressed DSD64) | DoP at 176.4 kHz (DSD 2.82 MHz, bit-exact vs FFmpeg `dstdec`) |
 
-CUE sheets were checked too: consecutive tracks on one WavPack image, and the last track of one image into the first track of the next, both spliced gaplessly with the DX5 II left running at 384 kHz. Pause, stop, and playing the same file again were checked on the 44.1 kHz FLAC and the DSD256 file.
+Gapless CUE transitions were tested both within a single 384 kHz WavPack image and across multi-file side breaks without dropping the 384 kHz lock.
 
-DoP packs 16 DSD bits into each 24-bit PCM sample, so the PCM rate is the DSD rate divided by 16. DSD256 (11.2896 MHz) is a 705.6 kHz PCM stream, which is what the DX5 II locked to above. DSD512 (22.5792 MHz) would need a 1.4112 MHz PCM stream. Core Audio's PCM ceiling is 768 kHz, so that stream cannot be opened.
+Why no DSD512: DoP packs 16 DSD bits per 24-bit PCM sample, so DSD256 (11.2896 MHz) runs inside a 705.6 kHz PCM stream. DSD512 (22.5792 MHz) would need 1.4112 MHz PCM, which exceeds Core Audio's 768 kHz limit.
 
-## Summary
+## Features
 
-### ✨ Features
+- Folder-based offline library and folder tree view
+- 40+ audio formats, plus CUE sheets and stereo SACD ISOs
+- Gapless playback, crossfade, ReplayGain, 10-band EQ, spatial audio, and AirPlay 2 (in normal mode)
+- Drag-and-drop play queue, regular and smart playlists, M3U import/export, sidebar pinning
+- Synced lyrics, mini player, immersive view, menu bar / dock controls
+- Internet radio stations and collections
+- Optional Last.fm scrobbling, Shortcuts / Siri support, and dark mode
 
-- Everything you'd expect from an offline music player!
-- Supports over 40 audio file formats. See [Supported Formats](#supported-formats) for the complete list.
-- Map your music folders and browse your library in an organized view.
-- Stream Internet Radio and organize saved stations into collections.
-- Synced lyrics of a playing track when available, including ability to download missing lyrics.
-- Create, import or export playlists.
-- Smart playlists with conditional, negative, and regular-expression rules.
-- Manage the play queue interactively using drag and drop.
-- Browse music using folder view when needed.
-- Pin _anything_ (almost!) to the sidebar for quick access to your favorite music.
-- Navigate easily: right-click a track to go to its album, artist, year, etc.
-- Native macOS integration with menubar and dock playback controls, plus dark mode support.
-- Miniplayer and immersive mode.
-- Gapless playback, crossfade, ReplayGain, equalizer, spatial audio, and AirPlay 2 with Direct mode off.
-- Last.fm scrobbling support.
-- Shortcuts and Automation API support along with Siri.
-- Works well with large libraries containing thousands of songs.
+Good file tags help a lot with library grouping and search.
 
-💡 **Tip**: Geosmin relies heavily on tracks having good metadata for all its features to work well.
+## Supported formats
 
-### 🎵 Supported Formats
+| Format | Extensions | Notes |
+| --- | --- | --- |
+| MP3 / MPEG Audio | `.mp3` `.mp1` `.mp2` `.mpa` `.m1a` `.m2a` `.mpeg` | Lossy |
+| AAC | `.aac` `.m4a` `.m4r` `.adts` `.latm` `.loas` `.xhe` | Lossy |
+| ALAC | `.alac` `.m4a` | Lossless |
+| FLAC | `.flac` | Lossless |
+| Ogg Vorbis | `.ogg` `.oga` `.ogx` | Lossy |
+| Opus | `.opus` | Lossy |
+| Speex | `.spx` | Lossy |
+| WAV / Wave64 | `.wav` `.w64` | Lossless |
+| AIFF | `.aiff` `.aif` | Lossless |
+| APE (Monkey's Audio) | `.ape` | Lossless |
+| WavPack | `.wv` | Lossless, including 32-bit / 384 kHz DXD |
+| TTA / TAK / Shorten | `.tta` `.tak` `.shn` | Lossless |
+| Musepack | `.mpc` | Lossy |
+| DSD | `.dsf` `.dff` | Lossless; DoP up to DSD256 in Direct mode |
+| SACD ISO | `.iso` | Stereo area only (raw DSD and DST); 88.2 kHz PCM normally or DoP in Direct mode |
+| WMA | `.wma` | Lossy / lossless depending on stream |
+| AC-3 / E-AC-3 / DTS | `.ac3` `.eac3` `.ec3` `.dts` | Lossy |
+| AMR / AMR-WB | `.amr` `.awb` | Lossy |
+| CAF / Matroska | `.caf` `.caff` `.mka` | Container<sup>1</sup> |
+| AU / Sound Designer II | `.au` `.snd` `.sd2` | Lossless |
 
-Geosmin imports Petrichor's formats and adds **SACD ISO**. Direct mode covers the lossless PCM formats, WavPack, DSD, and stereo SACD ISO listed below. CUE sheets are split into tracks. Everything else plays with Direct mode off.
+<sup>1</sup> Container formats and WMA are inspected directly rather than guessed from the extension, so lossless badges reflect the actual codec inside.
 
-| Format                  | Extensions                                          | Type                  |
-| ----------------------- | --------------------------------------------------- | --------------------- |
-| MP3 / MPEG Audio        | `.mp3` `.mp1` `.mp2` `.mpa` `.m1a` `.m2a` `.mpeg`   | Lossy                 |
-| AAC                     | `.aac` `.m4a` `.m4r` `.adts` `.latm` `.loas` `.xhe` | Lossy                 |
-| ALAC (Apple Lossless)   | `.alac` `.m4a`                                      | Lossless              |
-| FLAC                    | `.flac`                                             | Lossless              |
-| Ogg Vorbis              | `.ogg` `.oga` `.ogx`                                | Lossy                 |
-| Opus                    | `.opus`                                             | Lossy                 |
-| Speex                   | `.spx`                                              | Lossy                 |
-| WAV                     | `.wav`                                              | Lossless              |
-| Wave64                  | `.w64`                                              | Lossless              |
-| AIFF                    | `.aiff` `.aif`                                      | Lossless              |
-| APE (Monkey's Audio)    | `.ape`                                              | Lossless              |
-| WavPack                 | `.wv`                                               | Lossless, bit-perfect in Direct mode including **DXD 32-bit / 384 kHz** |
-| TTA (True Audio)        | `.tta`                                              | Lossless              |
-| TAK                     | `.tak`                                              | Lossless              |
-| Shorten                 | `.shn`                                              | Lossless              |
-| Musepack                | `.mpc`                                              | Lossy                 |
-| DSD                     | `.dsf` `.dff`                                       | Lossless, DoP through DSD256 in Direct mode |
-| **SACD ISO**            | `.iso`                                              | Lossless, stereo area only. Uncompressed DSD and DST-compressed DSD64 play as 88.2 kHz PCM normally or as DoP in Direct mode |
-| WMA                     | `.wma`                                              | Lossy †               |
-| AC-3                    | `.ac3`                                              | Lossy                 |
-| E-AC-3                  | `.eac3` `.ec3`                                      | Lossy                 |
-| DTS                     | `.dts`                                              | Lossy                 |
-| AMR / AMR-WB            | `.amr` `.awb`                                       | Lossy                 |
-| CAF (Core Audio Format) | `.caf` `.caff`                                      | Container<sup>1</sup> |
-| Matroska Audio          | `.mka`                                              | Container<sup>1</sup> |
-| AU / NeXT               | `.au` `.snd`                                        | Lossless              |
-| Sound Designer II       | `.sd2`                                              | Lossless              |
+- **SACD ISO**: Verified against the ScarletBook master TOC so regular `.iso` files are ignored. Only the 2-channel stereo area is imported; multichannel areas are skipped.
+- **CUE sheets**: Split into individual tracks from `INDEX` timestamps across single or multi-file images, hiding the raw backing image from your library. Tracks play gaplessly in both normal and Direct mode, including across side breaks.
+- **Not supported**: DRM-protected files (`.m4p`, `.aa`, `.aax`), audiobook containers (`.m4b`), tracker modules (`.mod`, `.it`, `.s3m`, `.xm`), RealAudio (`.ra`, `.ram`), and MIDI (`.mid`, `.midi`).
 
-<sup>1</sup> Containers hold whichever codec was used, and WMA exists in both lossy and lossless variants. Geosmin reads the actual encoding from the file rather than guessing from the extension, so the Lossless badge on a track is always accurate.
+## Privacy & permissions
 
-**SACD ISO** import checks for the ScarletBook master TOC, so an ordinary `.iso` that is not an SACD is ignored. Only the 2-channel stereo area is imported; the 6-channel area is skipped.
+Unlike upstream Petrichor, Geosmin isn't sandboxed because Direct mode needs exclusive Core Audio access and USB device access.
 
-**CUE sheets** (`.cue`) are not a format of their own. A sheet is read and each of its tracks is imported separately, with start and end taken from the `INDEX` times, across one image file or several. The image files the sheet points at are hidden so they do not appear twice. Those tracks play gaplessly in both normal and Direct mode, including across a side break from one file to the next.
+- Reads folders you add to the library and never modifies your audio files or folder layout. Write access is only used when exporting an M3U playlist.
+- Network access is used to check GitHub Releases for newer versions (opens the release page in your browser, never auto-installs) and for optional features that are off by default: artist bios/images, lyrics downloads, internet radio, Last.fm scrobbling (stores only a session key in Keychain, never your password), and manual problem reports.
+- No telemetry or analytics. Your library stays local.
 
-**Not supported**: DRM-protected files (`.m4p`, `.aa`, `.aax`), audiobook containers (`.m4b`), tracker modules (`.mod`, `.it`, `.s3m`, `.xm`), RealAudio (`.ra`, `.ram`), and MIDI (`.mid`, `.midi`).
+## License & credits
 
-### 🔒 Privacy & Data Access
+Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by Kushal Pandya, under the [MIT License](LICENSE) (Kushal Pandya 2025–2026; superxor 2026).
 
-- Geosmin is not sandboxed. Direct mode needs to hog a Core Audio device and open USB. Upstream Petrichor is sandboxed; this fork is not.
-- It has two permissions on macOS as follows;
-  - **Read-write access**
-    - To read and write into user-selected files and folders,
-      write access is only used for exporting M3U playlist files.
-  - **Network access**
-    - To check GitHub Releases for a newer version and open the release page. Updates are not installed by the app.
-    - Fetch artist images and bios from online sources (disabled by default)
-    - Download track lyrics from the internet (disabled by default)
-    - Stream Internet Radio stations (disabled by default)
-    - Last.fm scrobbling (disabled by default)
-      - When enabled, app may ask to store your Last.fm session information in macOS Keychain, if you choose to allow it, macOS will ask for your user account password to store the information in Keychain.
-      - App **does not** store your Last.fm username or password, you still have to provide it on Last.fm website that opens in browser during configuration, once done, app only receives a session key to scrobble track playbacks with your account.
-    - Reporting issues from within the app (user opt-in only)
-      - Users can report a problem from within the app by going to Menu > Help > Report a Problem..., this opens a form where user is asked to fill out a few details, including detailed app diagnostics, along with app's log file.
-      - This is optional feature and uses network only when user manually initiates this action and sends the information over the internet to app's backend server securely.
-- It doesn't (and never will) have any analytics on how you use the app.
-- It never changes your audio files or folder structure in any way.
-- Your library data remains offline always.
+- `DirectAudio/` is MIT, written for Geosmin, including the SACD ISO parser and DST decoder (`CSACD`), with [libwavpack](https://github.com/dbry/WavPack) 5.9.0 (BSD-3-Clause) vendored under `CWavPack`.
+- [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (proprietary binary) dynamically links FFmpeg (LGPL-2.1-or-later) and embeds TagLib (MPL-1.1), used for normal-mode playback and metadata.
+- GRDB.swift is MIT.
 
-## 📝 License
-
-Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by Kushal Pandya. Both are under the [MIT License](LICENSE). The copyright notice in that file names Kushal Pandya (2025–2026) for Petrichor and superxor (2026) for the Geosmin changes. MIT requires that notice to stay with any copy or substantial portion of the software.
-
-- GRDB.swift is licensed under MIT.
-- The WavPack decoder is [libwavpack](https://github.com/dbry/WavPack) 5.9.0 (BSD-3-Clause), vendored under `DirectAudio/Sources/CWavPack`. The SACD ISO parser and the DST decoder (ISO/IEC 14496-3 Subpart 10) under `DirectAudio/Sources/CSACD` are MIT, written for Geosmin.
-- The Crescendo playback engine and metadata reader come from [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (proprietary, binary distribution), which dynamically links FFmpeg (LGPL-2.1-or-later) and statically embeds TagLib (MPL-1.1). Direct mode does not use CrescendoKit; it is the `DirectAudio` code in this repository and is covered by the same MIT license.
-
-For complete third-party license information, see [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+See [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) for the full list of third-party licenses.
