@@ -16,7 +16,7 @@
 <br/>
 <br/>
 
-<img src="images/player.jpg" width="824" alt="Geosmin playing a stereo SACD ISO in Direct mode via DoP at 176.4 kHz"/><br/>
+<img src="images/discover.jpg" width="824" alt="Geosmin Discover view with a stereo DSD track loaded in the player bar"/><br/>
 
 </div>
 
