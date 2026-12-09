@@ -31,6 +31,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
     static let deviceKey = "directOutputDeviceName"
 
     init() {
+        FFmpegDirectSource.register()
         DirectOutput.restoreIfNeeded()
         output.onAdvance = { [weak self] finishedId, finishedDuration, nextId, nextURL in
             self?.noteAdvance(

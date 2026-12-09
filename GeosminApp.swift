@@ -8,6 +8,7 @@ struct GeosminApp: App {
 
     init() {
         AppDelegate.registerUserDefaultsDefaults()
+        FFmpegDirectSource.register()
         _appCoordinator = StateObject(wrappedValue: AppCoordinator())
     }
     

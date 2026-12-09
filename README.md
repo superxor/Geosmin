@@ -42,13 +42,13 @@ You can toggle it in **Settings → General → Playback** under **Direct output
 | | Normal mode | Direct mode |
 | --- | --- | --- |
 | Engine | [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (FFmpeg) | Core Audio HAL (exclusive hog mode) |
-| PCM | 32-bit float through the macOS mixer | Bit-perfect integer PCM at native sample rate and bit depth, up to 32-bit / 768 kHz (FLAC, ALAC, WAV, AIFF, CAF, WavPack) |
+| PCM | 32-bit float through the macOS mixer | Bit-perfect integer PCM at native sample rate and bit depth, up to 32-bit / 768 kHz (FLAC, ALAC, WAV, AIFF, CAF, WavPack, APE) |
 | DSD | `.dsf`/`.dff` decoded by Crescendo; stereo SACD ISO decimated to 88.2 kHz PCM | `.dsf`, `.dff`, and stereo SACD ISO over DoP up to DSD256 |
 | DSP | Gapless, crossfade, ReplayGain, 10-band EQ, spatial audio | Disabled so the stream stays bit-exact |
 | Output | macOS system output | Any connected Core Audio device (or system output if unset) |
 | Radio | Crescendo | Automatically falls back to Crescendo for streams |
 
-When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like APE or WMA), Geosmin will prompt you to turn Direct mode off.
+When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like WMA or Musepack), Geosmin will prompt you to turn Direct mode off.
 
 ## Hardware testing
 

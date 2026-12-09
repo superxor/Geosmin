@@ -9,6 +9,23 @@ public struct DirectSignal: Equatable {
     /// pcm, dop, or native
     public let transport: String
     public let dsdRate: Int?
+
+    public init(
+        sampleRate: Double,
+        channels: Int,
+        bitDepth: Int,
+        bitPerfect: Bool,
+        transport: String,
+        dsdRate: Int?
+    ) {
+        self.sampleRate = sampleRate
+        self.channels = channels
+        self.bitDepth = bitDepth
+        self.bitPerfect = bitPerfect
+        self.transport = transport
+        self.dsdRate = dsdRate
+    }
+
     public var summary: String {
         if transport == "dop", let dsdRate {
             return "DSD\(dsdRate / 44100) via DoP at \(Self.rate(sampleRate)), bit-perfect"
@@ -49,13 +66,34 @@ public struct DirectFailure: Error, CustomStringConvertible {
     public var description: String { message }
 }
 
-protocol SampleSource: AnyObject {
+public protocol SampleSource: AnyObject {
     var signal: DirectSignal { get }
     var duration: Double { get }
     var position: Double { get }
     func readPCM(_ destination: UnsafeMutablePointer<Int32>, frames: Int) -> Int
     func readDSD(left: UnsafeMutablePointer<UInt8>, right: UnsafeMutablePointer<UInt8>, count: Int) -> Int
     func seek(to seconds: Double) -> Bool
+}
+
+public enum DirectAudioDecoders {
+    private static let lock = NSLock()
+    private static var openers: [String: (URL) throws -> SampleSource] = [:]
+
+    public static func register(extensions: [String], opener: @escaping (URL) throws -> SampleSource) {
+        lock.lock()
+        defer { lock.unlock() }
+        for ext in extensions {
+            openers[ext.lowercased()] = opener
+        }
+    }
+
+    static func open(_ url: URL, extension ext: String) throws -> SampleSource? {
+        lock.lock()
+        let opener = openers[ext.lowercased()]
+        lock.unlock()
+        guard let opener else { return nil }
+        return try opener(url)
+    }
 }
 
 enum AudioSource {
@@ -77,6 +115,9 @@ enum AudioSource {
         if ext == "dsf" || ext == "dff" { return try DSDSource(url: url) }
         if ext == "wv" { return try WavPackSource(url: url) }
         if ext == "iso" { return try SACDISOSource(url: url, trackNumber: 1) }
+        if let custom = try DirectAudioDecoders.open(url, extension: ext) {
+            return custom
+        }
         let ffmpegOnly: Set<String> = ["ape", "tak", "tta", "wma", "shn", "mpc", "mka", "dts", "ac3", "eac3", "amr", "awb", "spx"]
         if ffmpegOnly.contains(ext) {
             throw DirectFailure(message: "Direct mode can't decode .\(ext). Turn Direct mode off to play it.")

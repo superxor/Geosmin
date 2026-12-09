@@ -240,6 +240,7 @@ public enum DirectAudioProbe {
         let codec: String
         switch ext {
         case "wv": codec = "wavpack"
+        case "ape": codec = "ape"
         case "flac": codec = "flac"
         case "wav", "wave": codec = "wav"
         case "aif", "aiff", "aifc": codec = "aiff"

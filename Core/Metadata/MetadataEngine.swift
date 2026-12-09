@@ -129,9 +129,10 @@ enum MetadataEngine {
             externalArtwork: externalArtwork,
             artworkCache: artworkCache
         )
-        // If Crescendo could not read audio properties for a WavPack file (e.g. 384 kHz DXD),
-        // fill them in from DirectAudio's native libwavpack probe.
-        if url.pathExtension.lowercased() == "wv",
+        // If Crescendo could not read audio properties for a WavPack or APE file (e.g. 384 kHz DXD),
+        // fill them in from DirectAudio's probe.
+        let ext = url.pathExtension.lowercased()
+        if (ext == "wv" || ext == "ape"),
            metadata.duration <= 0 || metadata.sampleRate == nil {
             if let probe = DirectAudioProbe.probe(url) {
                 if metadata.duration <= 0 { metadata.duration = probe.duration }
