@@ -45,7 +45,7 @@ final class WavPackSource: SampleSource {
             // accept, and native USB DSD is not supported, so refuse the file.
             guard carrier <= 768_000 else {
                 WavpackCloseFile(context)
-                throw DirectFailure(message: "Direct mode can't play DSD\(rateDSD / 2_822_400) in WavPack. Turn Direct mode off to play it.")
+                throw DirectFailure(message: "Direct mode can't play DSD\(rateDSD / 44_100) in WavPack. Turn Direct mode off to play it.")
             }
             pcmRate = carrier
             signal = DirectSignal(

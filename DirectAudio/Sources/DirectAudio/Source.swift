@@ -294,7 +294,7 @@ final class DSDSource: SampleSource {
         // DoP carriers above 768 kHz (DSD512+) exceed what CoreAudio and DACs
         // accept, and native USB DSD is not supported, so refuse the file.
         guard carrier <= 768_000 else {
-            throw DirectFailure(message: "Direct mode can't play DSD\(dsdRate / 2_822_400). Turn Direct mode off to play it.")
+            throw DirectFailure(message: "Direct mode can't play DSD\(dsdRate / 44_100). Turn Direct mode off to play it.")
         }
         signal = DirectSignal(
             sampleRate: carrier,

@@ -84,12 +84,12 @@ extension AudioFormatDescribing {
 
     /// The DSD speed formatted for display (e.g. "DSD64", "DSD256") for DSD-family
     /// files, or nil otherwise. The stored sample rate is the DSD rate itself, a
-    /// multiple of 2.8224 MHz; DSD64 is one multiple.
+    /// multiple of 44.1 kHz; DSD64 is 64 multiples (2.8224 MHz).
     var dsdSpeedDisplay: String? {
         guard let codec, AudioFormatTables.dsdCodecs.contains(codec.lowercased()),
               let sampleRate, sampleRate > 0 else { return nil }
-        let multiples = Double(sampleRate) / 2_822_400.0
-        guard multiples >= 1, multiples <= 1024, multiples.rounded() == multiples else { return nil }
+        let multiples = Double(sampleRate) / 44_100.0
+        guard multiples >= 64, multiples <= 1_024, multiples.rounded() == multiples else { return nil }
         return "DSD\(Int(multiples))"
     }
 
