@@ -191,6 +191,7 @@ struct PlayerView: View {
                 track: playbackManager.currentTrack,
                 contextMenuItems: currentTrackContextMenuItems,
                 playlistManager: playlistManager,
+                playbackManager: playbackManager,
                 showTechnicalInfo: showTrackTechnicalInfo,
                 signalText: playbackManager.signalPath
             )
@@ -558,8 +559,11 @@ struct PlayerTrackDetailsView: View, Equatable {
     let track: Track?
     let contextMenuItems: [ContextMenuItem]
     let playlistManager: PlaylistManager
+    let playbackManager: PlaybackManager
     let showTechnicalInfo: Bool
     var signalText: String? = nil
+
+    @State private var showSignalPanel = false
 
     static func == (lhs: PlayerTrackDetailsView, rhs: PlayerTrackDetailsView) -> Bool {
         lhs.track?.id == rhs.track?.id &&
@@ -656,7 +660,16 @@ struct PlayerTrackDetailsView: View, Equatable {
                     FormatBadge(text: channels)
                 }
                 if let signalText {
-                    FormatBadge(text: signalText)
+                    // The technical badge doubles as the entry point to the
+                    // signal-path diagnostics panel.
+                    Button(action: { showSignalPanel = true }) {
+                        FormatBadge(text: signalText)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show signal path")
+                    .popover(isPresented: $showSignalPanel, arrowEdge: .top) {
+                        SignalPathPanelView(playbackManager: playbackManager)
+                    }
                 }
             }
         }

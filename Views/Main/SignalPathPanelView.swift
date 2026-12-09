@@ -1,0 +1,125 @@
+//
+// SignalPathPanelView
+//
+// The popover opened from the player's signal-path badge. Shows the whole
+// chain - file, processing, engine, device - and ends with the bit-perfect
+// verdict, refreshed once a second while open.
+//
+
+import AppKit
+import SwiftUI
+
+struct SignalPathPanelView: View {
+    @ObservedObject var playbackManager: PlaybackManager
+    @State private var snapshot: SignalPathSnapshot?
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("SIGNAL PATH")
+                .font(.system(size: 9, weight: .semibold))
+                .tracking(1)
+                .foregroundColor(.secondary)
+
+            if let snapshot {
+                ForEach(snapshot.sections) { section in
+                    sectionView(section)
+                }
+
+                if let note = snapshot.transportNote {
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Divider()
+
+                verdictView(snapshot)
+
+                copyButton(snapshot)
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(14)
+        .frame(width: 320)
+        .onAppear(perform: refresh)
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            refresh()
+        }
+    }
+
+    // MARK: - Sections
+
+    private func sectionView(_ section: SignalPathSnapshot.Section) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(section.title.uppercased())
+                .font(.system(size: 9, weight: .medium))
+                .tracking(0.5)
+                .foregroundColor(Color.secondary.opacity(0.7))
+            ForEach(section.rows) { row in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.label)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Spacer(minLength: 8)
+                    Text(row.value)
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .multilineTextAlignment(.trailing)
+                        .foregroundColor(row.dimmed ? .secondary : .primary)
+                }
+            }
+        }
+    }
+
+    // MARK: - Verdict
+
+    private func verdictView(_ snapshot: SignalPathSnapshot) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: snapshot.bitPerfect ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .font(.system(size: 14))
+                .foregroundColor(snapshot.bitPerfect ? .green : .orange)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(snapshot.bitPerfect ? "BIT-PERFECT" : snapshot.headline.uppercased())
+                    .font(.system(size: 11, weight: .semibold))
+                if snapshot.bitPerfect {
+                    Text("No resampling, no volume math, no EQ between file and DAC.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(snapshot.reasons, id: \.self) { reason in
+                        Text("• \(reason)")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Copy report
+
+    private func copyButton(_ snapshot: SignalPathSnapshot) -> some View {
+        Button(action: { copy(snapshot) }) {
+            Text(copied ? "Copied" : "Copy report")
+                .font(.system(size: 11))
+                .frame(maxWidth: .infinity)
+        }
+        .controlSize(.small)
+    }
+
+    private func copy(_ snapshot: SignalPathSnapshot) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(snapshot.reportText, forType: .string)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+    }
+
+    private func refresh() {
+        snapshot = SignalPathReporter.capture(playbackManager)
+    }
+}
