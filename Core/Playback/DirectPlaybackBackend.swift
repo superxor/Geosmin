@@ -63,7 +63,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
 
     var currentStreamFormat: StreamFormat? {
         guard let signal = output.signal else { return nil }
-        return StreamFormat(sampleRate: signal.sampleRate, channelCount: signal.channels, codec: signal.summary, bitrate: nil)
+        return StreamFormat(sampleRate: signal.sampleRate, channelCount: signal.channels, codec: signal.marker, bitrate: nil)
     }
 
     var queue: [AudioEntryId] {

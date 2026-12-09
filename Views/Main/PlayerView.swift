@@ -638,15 +638,19 @@ struct PlayerTrackDetailsView: View, Equatable {
                 if track.isLossless {
                     LosslessLabel(iconSize: 12, font: .system(size: 10), spacing: 3)
                 }
-                if let codec = track.codecDisplay {
+                // DSD files show their speed (DSD64/128/256) in place of the codec name.
+                if let codec = track.dsdSpeedDisplay ?? track.codecDisplay {
                     FormatBadge(text: codec)
                 }
                 // No need to show Bitrate for Lossless tracks, as it is pointless
                 if !track.isLossless, let bitrate = track.bitrateDisplay {
                     FormatBadge(text: bitrate)
                 }
-                if let sampleRate = track.sampleRateDisplay {
-                    FormatBadge(text: sampleRate)
+                // Rate and depth merged into one badge, e.g. "192/24"; nil for DSD,
+                // whose speed is in the codec badge and whose transport marker
+                // carries the DoP carrier rate when direct output is on.
+                if let rateBitDepth = track.rateBitDepthDisplay {
+                    FormatBadge(text: rateBitDepth)
                 }
                 if let channels = track.channelsDisplay {
                     FormatBadge(text: channels)

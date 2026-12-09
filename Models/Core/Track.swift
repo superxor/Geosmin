@@ -26,6 +26,7 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
     var bitrate: Int?
     var sampleRate: Int?
     var channels: Int?
+    var bitDepth: Int?
     
     // Navigation fields (for "Go to" functionality)
     var albumArtist: String?
@@ -118,6 +119,7 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
         static let bitrate = Column("bitrate")
         static let sampleRate = Column("sample_rate")
         static let channels = Column("channels")
+        static let bitDepth = Column("bit_depth")
         static let dateAdded = Column("date_added")
         static let isFavorite = Column("is_favorite")
         static let playCount = Column("play_count")
@@ -153,6 +155,7 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
         bitrate = row[Columns.bitrate]
         sampleRate = row[Columns.sampleRate]
         channels = row[Columns.channels]
+        bitDepth = row[Columns.bitDepth]
         dateAdded = row[Columns.dateAdded]
         isFavorite = row[Columns.isFavorite]
         playCount = row[Columns.playCount]
@@ -265,6 +268,7 @@ extension Track {
             Columns.bitrate,
             Columns.sampleRate,
             Columns.channels,
+            Columns.bitDepth,
             Columns.dateAdded,
             Columns.isFavorite,
             Columns.playCount,

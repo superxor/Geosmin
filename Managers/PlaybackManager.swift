@@ -83,7 +83,8 @@ class PlaybackManager: NSObject, ObservableObject {
     @Published var isBuffering = false
     /// Cached, not read on demand: the player bar's equality checks run every render.
     @Published var streamFormat: StreamFormat?
-    /// Direct-mode signal path, for example "96 kHz / 24-bit, bit-perfect".
+    /// Direct-mode signal path as a short transport marker, for example
+    /// "Direct" or "DoP 705.6 kHz".
     @Published var signalPath: String?
 
     static let stationPlayThreshold: TimeInterval = 180

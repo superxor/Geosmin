@@ -41,14 +41,19 @@ final class WavPackSource: SampleSource {
             let rateDSD = Int(rawRate) * 8
             dsdRate = rateDSD
             let carrier = Double(rateDSD) / 16.0
-            let native = carrier > 768_000
-            pcmRate = native ? Double(rateDSD) / 32.0 : carrier
+            // DoP carriers above 768 kHz (DSD512+) exceed what CoreAudio and DACs
+            // accept, and native USB DSD is not supported, so refuse the file.
+            guard carrier <= 768_000 else {
+                WavpackCloseFile(context)
+                throw DirectFailure(message: "Direct mode can't play DSD\(rateDSD / 2_822_400) in WavPack. Turn Direct mode off to play it.")
+            }
+            pcmRate = carrier
             signal = DirectSignal(
                 sampleRate: pcmRate,
                 channels: min(ch, 2),
-                bitDepth: native ? 32 : 24,
+                bitDepth: 24,
                 bitPerfect: true,
-                transport: native ? "native" : "dop",
+                transport: "dop",
                 dsdRate: rateDSD
             )
             duration = totalSamples > 0 ? Double(totalSamples) / rawRate : 0
@@ -121,7 +126,8 @@ final class WavPackSource: SampleSource {
         if isDSD {
             let byteRate = Double(dsdRate) / 8.0
             var bytePos = Int64((clamped * byteRate).rounded())
-            let align: Int64 = signal.transport == "native" ? 4 : 2
+            // DoP frames are 16-bit words; keep the target on a word boundary.
+            let align: Int64 = 2
             bytePos = min(bytePos, totalSamples)
             target = bytePos - (bytePos % align)
         } else {
@@ -170,7 +176,7 @@ final class RangeSampleSource: SampleSource {
             end = totalUnits
         }
         if isDSD {
-            let align: Int64 = inner.signal.transport == "native" ? 4 : 2
+            let align: Int64 = 2
             start -= start % align
         }
         self.startUnits = start
@@ -197,7 +203,7 @@ final class RangeSampleSource: SampleSource {
     func readDSD(left: UnsafeMutablePointer<UInt8>, right: UnsafeMutablePointer<UInt8>, count: Int) -> Int {
         guard isDSD else { return 0 }
         let remaining = endUnits > 0 ? max(0, endUnits - currentUnits) : Int64(count)
-        let align: Int64 = signal.transport == "native" ? 4 : 2
+        let align: Int64 = 2
         let alignedRemaining = remaining - (remaining % align)
         guard alignedRemaining >= align else { return 0 }
         let toRead = min(count, Int(min(alignedRemaining, Int64(Int.max))))
@@ -211,7 +217,7 @@ final class RangeSampleSource: SampleSource {
         let span = max(0, endUnits - startUnits)
         var offset = min(max(0, Int64((seconds * unitsPerSecond).rounded())), span)
         if isDSD {
-            let align: Int64 = signal.transport == "native" ? 4 : 2
+            let align: Int64 = 2
             offset -= offset % align
         }
         let target = startUnits + offset

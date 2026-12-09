@@ -345,7 +345,8 @@ public class PlaybackEngine: NSObject {
         backend.playStream(url: url, entryId: entryId)
     }
 
-    /// What the DAC is actually receiving, for example "DSD256 via DoP at 705.6 kHz, bit-perfect".
+    /// What the DAC is actually receiving, as a short transport marker,
+    /// for example "Direct" or "DoP 705.6 kHz".
     public var signalDescription: String? {
         backend.currentStreamFormat?.codec
     }

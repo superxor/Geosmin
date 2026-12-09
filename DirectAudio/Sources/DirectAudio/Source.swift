@@ -6,7 +6,7 @@ public struct DirectSignal: Equatable {
     public let channels: Int
     public let bitDepth: Int
     public let bitPerfect: Bool
-    /// pcm, dop, or native
+    /// pcm or dop
     public let transport: String
     public let dsdRate: Int?
 
@@ -30,11 +30,17 @@ public struct DirectSignal: Equatable {
         if transport == "dop", let dsdRate {
             return "DSD\(dsdRate / 44100) via DoP at \(Self.rate(sampleRate)), bit-perfect"
         }
-        if transport == "native", let dsdRate {
-            return "DSD\(dsdRate / 44100) native USB, bit-perfect"
-        }
         let quality = bitPerfect ? "bit-perfect" : "not bit-perfect"
         return "\(Self.rate(sampleRate)) / \(bitDepth)-bit, \(quality)"
+    }
+
+    /// Short badge-style description: the transport only. The file badges
+    /// already carry format, rate and depth, and "Direct" implies bit-perfect.
+    public var marker: String {
+        if transport == "dop", dsdRate != nil {
+            return "DoP \(Self.rate(sampleRate))"
+        }
+        return "Direct"
     }
 
     public func matches(_ other: DirectSignal?) -> Bool {
@@ -285,13 +291,17 @@ final class DSDSource: SampleSource {
             reverseBits = true
         }
         let carrier = Double(dsdRate) / 16
-        let native = carrier > 768_000
+        // DoP carriers above 768 kHz (DSD512+) exceed what CoreAudio and DACs
+        // accept, and native USB DSD is not supported, so refuse the file.
+        guard carrier <= 768_000 else {
+            throw DirectFailure(message: "Direct mode can't play DSD\(dsdRate / 2_822_400). Turn Direct mode off to play it.")
+        }
         signal = DirectSignal(
-            sampleRate: native ? Double(dsdRate) / 32 : carrier,
+            sampleRate: carrier,
             channels: 2,
-            bitDepth: native ? 32 : 24,
+            bitDepth: 24,
             bitPerfect: true,
-            transport: native ? "native" : "dop",
+            transport: "dop",
             dsdRate: dsdRate
         )
         duration = Double(validBytes * 8) / Double(dsdRate)
@@ -341,8 +351,8 @@ final class DSDSource: SampleSource {
     func seek(to seconds: Double) -> Bool {
         var byte = Int(max(0, seconds) * Double(dsdRate) / 8)
         byte = min(byte, validBytes)
-        let align = signal.transport == "native" ? 4 : 2
-        byteCursor = byte - (byte % align)
+        // DoP frames are 16-bit words; keep the cursor on a word boundary.
+        byteCursor = byte - (byte % 2)
         position = Double(byteCursor * 8) / Double(dsdRate)
         return true
     }

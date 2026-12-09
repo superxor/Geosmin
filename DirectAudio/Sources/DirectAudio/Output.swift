@@ -1,7 +1,6 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
-import USBNative
 
 private let savedDeviceKey = "directOutputSavedDevice"
 private let savedRateKey = "directOutputSavedRate"
@@ -60,7 +59,6 @@ public final class DirectOutput: @unchecked Sendable {
     /// cannot disagree with frames already queued.
     private var dopOutputFrame: Int64 = 0
     private let dopScratch = UnsafeMutablePointer<UInt8>.allocate(capacity: 65536 * 4)
-    private var nativeSession: UnsafeMutableRawPointer?
     private var hogged = false
     private var suppressFinish = false
     private var savedDefaultOutput: AudioDeviceID?
@@ -77,7 +75,6 @@ public final class DirectOutput: @unchecked Sendable {
         let current = segments.first
         lock.unlock()
         guard let current, current.signal.sampleRate > 0 else { return source?.position ?? 0 }
-        if current.signal.transport == "native" { return source?.position ?? 0 }
         let readBytes = ring.totalRead
         let frameBytes = ringBytesPerFrame(for: current.signal)
         let playedInSegment = Int64(max(0, readBytes - current.startByte) / frameBytes)
@@ -101,13 +98,6 @@ public final class DirectOutput: @unchecked Sendable {
     /// The output macOS is currently using. Direct mode uses this until a device is chosen.
     public static func defaultOutputDeviceName() -> String? {
         defaultOutputDevice()?.name
-    }
-
-    /// Dumps the named DAC's USB audio alternate settings, including any RAW_DATA one.
-    public static func describeNativeUSB(deviceName: String) -> String {
-        var buffer = [CChar](repeating: 0, count: 4096)
-        deviceName.withCString { usb_native_describe($0, &buffer, buffer.count) }
-        return String(cString: buffer)
     }
 
     public static func restoreIfNeeded() {
@@ -153,37 +143,27 @@ public final class DirectOutput: @unchecked Sendable {
                 signal: source.signal
             )]
             lock.unlock()
-            if source.signal.transport == "native" {
-                try startNative(source, productName: device.name)
-                running = true
-                paused = false
-                state = "playing"
-                thread = Thread { [weak self] in self?.decodeLoop() }
-                thread?.name = "DirectAudio decode"
-                thread?.start()
-            } else {
-                try startHAL(source, device: device)
-                running = true
-                paused = false
-                state = "playing"
-                thread = Thread { [weak self] in self?.decodeLoop() }
-                thread?.name = "DirectAudio decode"
-                thread?.start()
-                let deadline = Date().addingTimeInterval(0.5)
-                while running && ring.count < 256 * 1024 && Date() < deadline {
-                    Thread.sleep(forTimeInterval: 0.01)
-                }
-                let startDeadline = Date().addingTimeInterval(1.5)
-                var startStatus: OSStatus = -1
-                while Date() < startDeadline {
-                    guard let procID else { startStatus = -1; break }
-                    startStatus = AudioDeviceStart(device.id, procID)
-                    if startStatus == noErr { break }
-                    Thread.sleep(forTimeInterval: 0.05)
-                }
-                guard startStatus == noErr else {
-                    throw DirectFailure(message: "The DAC refused to start")
-                }
+            try startHAL(source, device: device)
+            running = true
+            paused = false
+            state = "playing"
+            thread = Thread { [weak self] in self?.decodeLoop() }
+            thread?.name = "DirectAudio decode"
+            thread?.start()
+            let deadline = Date().addingTimeInterval(0.5)
+            while running && ring.count < 256 * 1024 && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            let startDeadline = Date().addingTimeInterval(1.5)
+            var startStatus: OSStatus = -1
+            while Date() < startDeadline {
+                guard let procID else { startStatus = -1; break }
+                startStatus = AudioDeviceStart(device.id, procID)
+                if startStatus == noErr { break }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            guard startStatus == noErr else {
+                throw DirectFailure(message: "The DAC refused to start")
             }
         } catch {
             stop()
@@ -250,10 +230,6 @@ public final class DirectOutput: @unchecked Sendable {
             AudioDeviceStop(deviceID, procID)
             AudioDeviceDestroyIOProcID(deviceID, procID)
             self.procID = nil
-        }
-        if let nativeSession {
-            usb_native_close(nativeSession)
-            self.nativeSession = nil
         }
         let deadline = Date().addingTimeInterval(2)
         while thread?.isFinished == false && Date() < deadline {
@@ -371,17 +347,6 @@ public final class DirectOutput: @unchecked Sendable {
         procID = proc
     }
 
-    private func startNative(_ source: SampleSource, productName: String) throws {
-        var session: UnsafeMutableRawPointer?
-        var message = [CChar](repeating: 0, count: 512)
-        let rate = UInt32(source.signal.sampleRate)
-        let status = productName.withCString { usb_native_open($0, rate, &session, &message, message.count) }
-        guard status == 0, let session else {
-            throw DirectFailure(message: String(cString: message))
-        }
-        nativeSession = session
-    }
-
     private func decodeLoop() {
         let framesPerChunk = 4096
         let pcm = UnsafeMutablePointer<Int32>.allocate(capacity: framesPerChunk * 2)
@@ -429,7 +394,7 @@ public final class DirectOutput: @unchecked Sendable {
                 }
                 writePCM(pcm, frames: count)
                 reader.unlock()
-            } else if transport == "dop" {
+            } else {
                 let count = source.readDSD(left: left, right: right, count: framesPerChunk * 2)
                 if count < 2 {
                     reader.unlock()
@@ -441,25 +406,6 @@ public final class DirectOutput: @unchecked Sendable {
                 }
                 writeDoP(left: left, right: right, bytes: count)
                 reader.unlock()
-            } else {
-                let count = source.readDSD(left: left, right: right, count: framesPerChunk * 4)
-                if count < 4 {
-                    reader.unlock()
-                    if !splice(expectedSeekGen: gen) {
-                        if drain(expectedSeekGen: gen) { break }
-                    }
-                    continue
-                }
-                let frames = count / 4
-                var packed = [UInt8](repeating: 0, count: frames * 8)
-                for frame in 0..<frames {
-                    for byte in 0..<4 {
-                        packed[frame * 8 + byte] = left[frame * 4 + byte]
-                        packed[frame * 8 + 4 + byte] = right[frame * 4 + byte]
-                    }
-                }
-                reader.unlock()
-                if usb_native_write(nativeSession, packed, UInt32(frames)) != 0 { break }
             }
         }
         advanceSegmentsIfNeeded()

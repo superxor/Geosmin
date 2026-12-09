@@ -10,14 +10,6 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "USBNative",
-            publicHeadersPath: "include",
-            linkerSettings: [
-                .linkedFramework("IOKit"),
-                .linkedFramework("CoreFoundation"),
-            ]
-        ),
-        .target(
             name: "CWavPack",
             exclude: ["LICENSE"],
             publicHeadersPath: "include",
@@ -34,7 +26,7 @@ let package = Package(
         ),
         .target(
             name: "DirectAudio",
-            dependencies: ["USBNative", "CWavPack", "CSACD"],
+            dependencies: ["CWavPack", "CSACD"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedFramework("CoreAudio"),

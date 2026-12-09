@@ -10,6 +10,7 @@ protocol AudioFormatDescribing {
     var bitrate: Int? { get }
     var sampleRate: Int? { get }
     var channels: Int? { get }
+    var bitDepth: Int? { get }
     var lossless: Bool? { get }
 }
 
@@ -45,6 +46,9 @@ private enum AudioFormatTables {
         "aifc": "AIFF",
         "dsd": "DSD"
     ]
+
+    /// Stored codec values that mean DSD, keyed lowercased.
+    static let dsdCodecs: Set<String> = ["dsd", "dsf", "dsdiff"]
 }
 
 // MARK: - Display Formatting
@@ -76,6 +80,30 @@ extension AudioFormatDescribing {
             return String(format: "%.1f kHz", khz)
         }
         return "\(sampleRate) Hz"
+    }
+
+    /// The DSD speed formatted for display (e.g. "DSD64", "DSD256") for DSD-family
+    /// files, or nil otherwise. The stored sample rate is the DSD rate itself, a
+    /// multiple of 2.8224 MHz; DSD64 is one multiple.
+    var dsdSpeedDisplay: String? {
+        guard let codec, AudioFormatTables.dsdCodecs.contains(codec.lowercased()),
+              let sampleRate, sampleRate > 0 else { return nil }
+        let multiples = Double(sampleRate) / 2_822_400.0
+        guard multiples >= 1, multiples <= 1024, multiples.rounded() == multiples else { return nil }
+        return "DSD\(Int(multiples))"
+    }
+
+    /// Sample rate and bit depth merged into one badge, e.g. "192/24" for
+    /// 192 kHz / 24-bit, or nil when no rate is recorded. Falls back to the rate
+    /// alone when the depth is unknown. DSD files return nil - their speed lives
+    /// in the codec badge and a rate/depth pair would be meaningless for 1-bit audio.
+    var rateBitDepthDisplay: String? {
+        if let codec, AudioFormatTables.dsdCodecs.contains(codec.lowercased()) { return nil }
+        guard let sampleRate, sampleRate > 0 else { return nil }
+        guard let bitDepth, bitDepth > 0, sampleRate >= 1000 else { return sampleRateDisplay }
+        let khz = Double(sampleRate) / 1000.0
+        let rateText = khz == khz.rounded() ? String(Int(khz)) : String(format: "%.1f", khz)
+        return "\(rateText)/\(bitDepth)"
     }
 
     /// The channel layout formatted for display (e.g. "Stereo"), or nil when absent.

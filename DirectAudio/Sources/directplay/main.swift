@@ -5,7 +5,6 @@ var seconds = 0.0
 var nextPath: String?
 var seekTo: Double?
 var volume: Float?
-var describe = false
 var dumpFrames = 0
 var deviceName: String?
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -14,11 +13,6 @@ while let flag = arguments.first, flag.hasPrefix("--") {
         arguments.removeFirst()
         deviceName = arguments.first
         if !arguments.isEmpty { arguments.removeFirst() }
-        continue
-    }
-    if flag == "--describe" {
-        describe = true
-        arguments.removeFirst()
         continue
     }
     if flag == "--dump" {
@@ -45,12 +39,6 @@ while let flag = arguments.first, flag.hasPrefix("--") {
         arguments.removeFirst()
     }
 }
-if describe {
-    let name = deviceName ?? DirectOutput.defaultOutputDeviceName() ?? ""
-    let text = DirectOutput.describeNativeUSB(deviceName: name)
-    print(text)
-    exit(text.contains("RAW_DATA") ? 0 : 1)
-}
 if dumpFrames > 0, let path = arguments.first {
     do {
         let words = try DirectDecode.pcmWords(URL(fileURLWithPath: path), frames: dumpFrames)
@@ -62,7 +50,7 @@ if dumpFrames > 0, let path = arguments.first {
     }
 }
 guard let path = arguments.first else {
-    fputs("usage: directplay [--device name] [--describe | --seconds N] [--seek seconds] [--next file] <file>\n", stderr)
+    fputs("usage: directplay [--device name] [--seconds N] [--seek seconds] [--next file] <file>\n", stderr)
     exit(2)
 }
 
