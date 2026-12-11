@@ -92,6 +92,10 @@ final class DirectPlaybackBackend: PlaybackBackend {
         guard let m = output.dopMarkerIntegrity else { return nil }
         return (Int(m.checked), Int(m.violated))
     }
+    /// Live level meter from the render callback's read-only tap: true-peak,
+    /// ~100 ms RMS and crest factor since the current track started. Nil
+    /// before any audio has flowed.
+    var levels: LevelSnapshot? { output.levels }
     var currentEntryId: AudioEntryId? {
         queueLock.lock()
         defer { queueLock.unlock() }

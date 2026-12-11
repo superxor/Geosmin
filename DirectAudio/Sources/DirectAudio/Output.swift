@@ -91,11 +91,19 @@ public final class DirectOutput: @unchecked Sendable {
         spectrumAnalyzer.dopMarkerIntegrity()
     }
 
+    /// Live level meter from the render callback's read-only tap: true-peak,
+    /// ~100 ms RMS and crest factor since the last reset. Nil before any audio
+    /// has flowed. Direct mode only; works for PCM and DoP alike.
+    public var levels: LevelSnapshot? {
+        spectrumAnalyzer.levelSnapshot()
+    }
+
     /// Clears both counters. Called when a new playback session starts.
     public func resetIntegrityCounters() {
         withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.store(0, to: $0) }
         withUnsafeMutablePointer(to: &lastBufferedBytesRaw) { Atomic.store(0, to: $0) }
         spectrumAnalyzer.resetMarkerCounters()
+        spectrumAnalyzer.resetLevelMeter()
     }
 
     public init() {}

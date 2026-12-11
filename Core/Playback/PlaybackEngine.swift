@@ -374,6 +374,13 @@ public class PlaybackEngine: NSObject {
         (backend as? DirectPlaybackBackend)?.dopMarkerIntegrity
     }
 
+    /// Direct mode only: live level meter from the render callback's read-only
+    /// tap - true-peak, ~100 ms RMS and crest factor since the current track
+    /// started. Nil in shared mode or before any audio has flowed.
+    public var levels: LevelSnapshot? {
+        (backend as? DirectPlaybackBackend)?.levels
+    }
+
     /// Clears the engine queue; `setQueue` rebuilds it for library playback.
     public var currentEntryId: AudioEntryId? {
         backend.currentEntryId

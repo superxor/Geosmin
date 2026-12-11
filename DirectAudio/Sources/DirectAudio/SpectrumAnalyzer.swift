@@ -17,6 +17,19 @@ public struct SpectrumSnapshot: Sendable {
     public let dsdRate: Double
 }
 
+/// One published loudness frame: true-peak, short-window RMS and crest factor,
+/// all in linear amplitude (1.0 = full scale) plus dB values derived in the UI.
+/// Written by the render callback, read by the main thread via a slot array.
+public struct LevelSnapshot: Sendable {
+    /// Highest absolute sample seen across all channels since the last reset.
+    public let truePeak: Float
+    /// RMS of the most recent ~100 ms mono window, linear amplitude.
+    public let rms: Float
+    /// Peak / RMS of the current window; silence reports 0.
+    public let crestFactor: Float
+    public let sampleRate: Double
+}
+
 /// Read-only spectrum tap for the direct output path.
 ///
 /// The render callback feeds it the exact samples the DAC is about to play;
@@ -122,6 +135,27 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
     /// expectation. The first frame after `configure` is phase 0.
     private var dopMarkerPhase = 0
 
+    // MARK: - Live level metering (written by the callback, read by the UI)
+
+    /// True-peak: highest absolute sample seen since the last reset. A plain
+    /// Float written by the audio thread and read by the main thread; the
+    /// worst-case torn read is one stale sample, harmless for a peak hold.
+    private var truePeakRaw: Float = 0
+    /// Running sum of squares over the current RMS window, plus the frame count
+    /// so far. The window closes every `rmsWindowFrames` mono frames.
+    private var rmsSumSquares: Float = 0
+    private var rmsFrameCount = 0
+    /// Peak absolute sample within the current RMS window, for crest factor.
+    private var rmsWindowPeak: Float = 0
+    /// Mono frames per RMS window (~100 ms at the decoded PCM rate). Recomputed
+    /// on `configure`; the window length is what makes crest factor meaningful.
+    private var rmsWindowFrames = 4_410
+    /// Published level state, written by the callback at the end of each RMS
+    /// window and read by the UI on the main thread.
+    private var publishedTruePeak: Float = 0
+    private var publishedRMS: Float = 0
+    private var publishedCrest: Float = 0
+
     public init() {
         let n = SpectrumAnalyzer.fftSize
         var reTable = [Float](repeating: 0, count: n / 2)
@@ -194,6 +228,15 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         framesSinceAnalysis = 0
         lastAnalysisNs = 0
         dopMarkerPhase = 0
+        truePeakRaw = 0
+        rmsSumSquares = 0
+        rmsFrameCount = 0
+        rmsWindowPeak = 0
+        publishedTruePeak = 0
+        publishedRMS = 0
+        publishedCrest = 0
+        // ~100 ms RMS window at the (possibly decoded) PCM rate.
+        rmsWindowFrames = max(Int((sampleRate * 0.1).rounded()), 1)
         for i in 0..<inputRing.count { inputRing[i] = 0 }
         for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }
         computeBandBins()
@@ -385,6 +428,38 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         inputRing[writeIndex % fftN] = value
         writeIndex += 1
         framesSinceAnalysis += 1
+        meter(value)
+    }
+
+    /// Live level metering: true-peak hold plus a rolling ~100 ms RMS window
+    /// with crest factor. Called once per mono frame from `push`, so it sees
+    /// the same decoded PCM whether the source is PCM or DoP. All state is
+    /// preallocated scalar Floats - no allocation, no locks on the audio thread.
+    @inline(__always)
+    private func meter(_ value: Float) {
+        let magnitude = value < 0 ? -value : value
+
+        // True-peak hold across the whole session.
+        if magnitude > truePeakRaw { truePeakRaw = magnitude }
+
+        // Accumulate the current RMS window.
+        rmsSumSquares += value * value
+        if magnitude > rmsWindowPeak { rmsWindowPeak = magnitude }
+        rmsFrameCount += 1
+
+        // Close the window: publish RMS and crest, then reset the accumulator.
+        if rmsFrameCount >= rmsWindowFrames {
+            let meanSquare = rmsSumSquares / Float(rmsFrameCount)
+            let rms = meanSquare.squareRoot()
+            publishedRMS = rms
+            // Crest factor is peak-to-RMS; silence (rms ~ 0) reports 0 rather
+            // than infinity so the UI can show a dash.
+            publishedCrest = rms > 1e-6 ? rmsWindowPeak / rms : 0
+            publishedTruePeak = truePeakRaw
+            rmsSumSquares = 0
+            rmsFrameCount = 0
+            rmsWindowPeak = 0
+        }
     }
 
     @inline(__always)
@@ -495,13 +570,26 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
 
     /// DoP words checked and marker violations counted since the last reset.
     /// `(nil, nil)` in PCM mode or before any DoP audio flowed.
-    public func dopMarkerIntegrity() -> (checked: Int64, violated: Int64)? {        guard isDoP else { return nil }
+    public func dopMarkerIntegrity() -> (checked: Int64, violated: Int64)? {
+        guard isDoP else { return nil }
         var checked: Int64 = 0
         var violated: Int64 = 0
         withUnsafeMutablePointer(to: &dopWordsCheckedRaw) { checked = Atomic.load($0) }
         withUnsafeMutablePointer(to: &dopWordsViolatedRaw) { violated = Atomic.load($0) }
         guard checked > 0 else { return nil }
         return (checked, violated)
+    }
+
+    /// Latest live level frame: true-peak, ~100 ms RMS and crest factor. Nil
+    /// before any audio has flowed (stopped, or paused at the top).
+    public func levelSnapshot() -> LevelSnapshot? {
+        guard writeIndex > 0 else { return nil }
+        return LevelSnapshot(
+            truePeak: truePeakRaw,
+            rms: publishedRMS,
+            crestFactor: publishedCrest,
+            sampleRate: sampleRate
+        )
     }
 
     /// Clears the marker-integrity counters. Called from `reset` and from the
@@ -521,10 +609,24 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         pendingCount = 0
         dopMarkerPhase = 0
         resetMarkerCounters()
+        resetLevelMeter()
         dsdDecoder?.reset()
         for i in 0..<inputRing.count { inputRing[i] = 0 }
         for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }
         withUnsafeMutablePointer(to: &publishedGeneration) { Atomic.store(0, to: $0) }
+    }
+
+    /// Clears the live level meter. Called from `reset` and from the output's
+    /// per-track `resetIntegrityCounters`, so peak/RMS/crest always cover the
+    /// current track.
+    func resetLevelMeter() {
+        truePeakRaw = 0
+        rmsSumSquares = 0
+        rmsFrameCount = 0
+        rmsWindowPeak = 0
+        publishedTruePeak = 0
+        publishedRMS = 0
+        publishedCrest = 0
     }
 
     // MARK: - FFT

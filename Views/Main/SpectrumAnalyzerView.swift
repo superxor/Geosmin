@@ -30,6 +30,8 @@ struct SpectrumAnalyzerView: View {
     /// Waterfall columns, oldest first; each column is one frame's band
     /// magnitudes. Capped at `maxColumns` so the window spans ~8 s at 30 Hz.
     @State private var columns: [[Float]] = []
+    /// Live level meter (true-peak / RMS / crest), direct mode only.
+    @State private var levels: LevelSnapshot?
 
     private static let maxColumns = 240
     /// Colour buckets for the waterfall heat map; cells are grouped per bucket
@@ -48,6 +50,7 @@ struct SpectrumAnalyzerView: View {
             header
             canvas
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            levelStrip
         }
         .frame(minWidth: 520, minHeight: 280)
         .background(Color(red: 0.05, green: 0.06, blue: 0.09))
@@ -82,6 +85,15 @@ struct SpectrumAnalyzerView: View {
 
     // MARK: - Canvas
 
+    /// Bottom strip reserved for the frequency labels. Bars and waterfall
+    /// cells are scaled to the plot area above it, so they can never cover
+    /// the labels.
+    private static let axisGutter: CGFloat = 18
+
+    private func plotHeight(_ size: CGSize) -> CGFloat {
+        max(size.height - Self.axisGutter, 1)
+    }
+
     private var canvas: some View {
         Canvas { context, size in
             switch mode {
@@ -102,28 +114,46 @@ struct SpectrumAnalyzerView: View {
         .padding(.bottom, 10)
     }
 
+    /// Axis label with a dark pill behind it, so it stays readable over the
+    /// bars' gradient and the waterfall's bright columns. `origin` is the
+    /// label's bottom-left corner.
+    private func drawAxisLabel(_ label: String, at origin: CGPoint, in context: GraphicsContext) {
+        let resolved = context.resolve(
+            Text(label)
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundColor(.white.opacity(0.9))
+        )
+        let measured = resolved.measure(in: CGSize(width: 120, height: 24))
+        let padX: CGFloat = 4
+        let padY: CGFloat = 2
+        let bg = CGRect(
+            x: origin.x,
+            y: origin.y - measured.height - padY,
+            width: measured.width + padX * 2,
+            height: measured.height + padY * 2
+        )
+        context.fill(Path(roundedRect: bg, cornerRadius: 3), with: .color(.black.opacity(0.6)))
+        context.draw(resolved, at: CGPoint(x: origin.x + padX, y: origin.y - padY), anchor: .bottomLeading)
+    }
+
     private func drawGrid(context: GraphicsContext, size: CGSize, snapshot: SpectrumSnapshot) {
         let logSpan = log(snapshot.maxFrequency / snapshot.minFrequency)
         guard logSpan > 0 else { return }
+        let plotH = plotHeight(size)
         for frequency in Self.gridFrequencies where frequency <= snapshot.maxFrequency {
             let x = CGFloat(log(frequency / snapshot.minFrequency) / logSpan) * size.width
             var line = Path()
             line.move(to: CGPoint(x: x, y: 0))
-            line.addLine(to: CGPoint(x: x, y: size.height))
-            context.stroke(line, with: .color(.white.opacity(0.06)), lineWidth: 1)
+            line.addLine(to: CGPoint(x: x, y: plotH))
+            context.stroke(line, with: .color(.white.opacity(0.10)), lineWidth: 1)
             let label = frequency >= 1_000 ? "\(Int(frequency / 1_000))k" : "\(Int(frequency))"
-            context.draw(
-                Text(label)
-                    .font(.system(size: 9).monospacedDigit())
-                    .foregroundColor(.white.opacity(0.4)),
-                at: CGPoint(x: x + 3, y: size.height - 4),
-                anchor: .bottomLeading
-            )
+            drawAxisLabel(label, at: CGPoint(x: x + 3, y: size.height - 2), in: context)
         }
     }
 
     private func drawBars(context: GraphicsContext, size: CGSize, snapshot: SpectrumSnapshot) {
         let bands = max(snapshot.bandCount, 1)
+        let plotH = plotHeight(size)
         let barWidth = size.width / CGFloat(bands)
         let gap = min(1.5, barWidth * 0.15)
         let gradient = Gradient(colors: [
@@ -132,24 +162,24 @@ struct SpectrumAnalyzerView: View {
         ])
         for band in 0..<bands {
             let magnitude = CGFloat(snapshot.magnitudes[band])
-            let height = magnitude * size.height
+            let height = magnitude * plotH
             let x = CGFloat(band) * barWidth + gap / 2
             let width = max(barWidth - gap, 1)
             if height > 0.5 {
-                let rect = CGRect(x: x, y: size.height - height, width: width, height: height)
+                let rect = CGRect(x: x, y: plotH - height, width: width, height: height)
                 let path = Path(roundedRect: rect, cornerRadius: min(2, width / 3))
                 context.fill(
                     path,
                     with: .linearGradient(
                         gradient,
-                        startPoint: CGPoint(x: x, y: size.height),
-                        endPoint: CGPoint(x: x, y: size.height - height)
+                        startPoint: CGPoint(x: x, y: plotH),
+                        endPoint: CGPoint(x: x, y: plotH - height)
                     )
                 )
             }
             let peak = CGFloat(snapshot.peaks[band])
             if peak > 0.01 {
-                let peakY = size.height - peak * size.height
+                let peakY = plotH - peak * plotH
                 context.fill(
                     Path(CGRect(x: x, y: peakY, width: width, height: 1.5)),
                     with: .color(.white.opacity(0.75))
@@ -188,8 +218,9 @@ struct SpectrumAnalyzerView: View {
     private func drawWaterfall(context: GraphicsContext, size: CGSize) {
         guard !columns.isEmpty, let snapshot else { return }
         let bands = max(snapshot.bandCount, 1)
+        let plotH = plotHeight(size)
         let colWidth = size.width / CGFloat(Self.maxColumns)
-        let cellHeight = size.height / CGFloat(bands)
+        let cellHeight = plotH / CGFloat(bands)
 
         // Bucket paths, reused across the frame.
         var buckets = [Path](repeating: Path(), count: Self.colorBuckets)
@@ -202,8 +233,8 @@ struct SpectrumAnalyzerView: View {
                 let magnitude = band < column.count ? Double(column[band]) : 0
                 if magnitude < 0.02 { continue } // silence stays background
                 let bucket = min(Int(magnitude * Double(Self.colorBuckets - 1)), Self.colorBuckets - 1)
-                // Band 0 (lowest) sits at the bottom.
-                let y = size.height - CGFloat(band + 1) * cellHeight
+                // Band 0 (lowest) sits at the bottom of the plot area.
+                let y = plotH - CGFloat(band + 1) * cellHeight
                 buckets[bucket].addRect(CGRect(x: x, y: y, width: colWidth + 0.5, height: cellHeight + 0.5))
             }
         }
@@ -217,21 +248,63 @@ struct SpectrumAnalyzerView: View {
         if logSpan > 0 {
             for frequency in Self.gridFrequencies where frequency <= snapshot.maxFrequency {
                 let fraction = log(frequency / snapshot.minFrequency) / logSpan
-                let y = size.height - CGFloat(fraction) * size.height
+                let y = plotH - CGFloat(fraction) * plotH
                 var line = Path()
                 line.move(to: CGPoint(x: 0, y: y))
                 line.addLine(to: CGPoint(x: size.width, y: y))
                 context.stroke(line, with: .color(.white.opacity(0.10)), lineWidth: 1)
                 let label = frequency >= 1_000 ? "\(Int(frequency / 1_000))k" : "\(Int(frequency))"
-                context.draw(
-                    Text(label)
-                        .font(.system(size: 9).monospacedDigit())
-                        .foregroundColor(.white.opacity(0.5)),
-                    at: CGPoint(x: 4, y: y - 3),
-                    anchor: .bottomLeading
-                )
+                drawAxisLabel(label, at: CGPoint(x: 4, y: y - 3), in: context)
             }
         }
+    }
+
+    // MARK: - Level meter
+
+    /// Live true-peak / RMS / crest readout, direct mode only. Sits under the
+    /// spectrum canvas and shares the analyzer's 30 Hz poll. dB values are
+    /// derived here from the tap's linear amplitudes (1.0 = full scale).
+    @ViewBuilder private var levelStrip: some View {
+        if directOutputEnabled {
+            HStack(spacing: 18) {
+                levelCell(label: "TRUE PEAK", value: levels.map { Self.dBFS($0.truePeak) })
+                levelCell(label: "RMS", value: levels.map { Self.dBFS($0.rms) })
+                levelCell(
+                    label: "CREST",
+                    value: levels.flatMap { $0.crestFactor > 1e-6 ? Optional(Self.crestText($0.crestFactor)) : nil }
+                )
+                Spacer()
+                Text("live · this track")
+                    .font(.system(size: 9))
+                    .foregroundColor(.white.opacity(0.3))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color.white.opacity(0.03))
+        }
+    }
+
+    private func levelCell(label: String, value: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 8, weight: .semibold))
+                .tracking(0.5)
+                .foregroundColor(.white.opacity(0.4))
+            Text(value ?? "–")
+                .font(.system(size: 15, weight: .medium).monospacedDigit())
+                .foregroundColor(value == nil ? .white.opacity(0.3) : .white.opacity(0.9))
+        }
+    }
+
+    /// Linear amplitude -> dBFS string, floored at -60 dB ("silence").
+    private static func dBFS(_ linear: Float) -> String {
+        guard linear > 1e-5 else { return "-∞ dB" }
+        let db = 20 * log10(Double(linear))
+        return String(format: "%.1f dB", max(db, -60))
+    }
+
+    private static func crestText(_ crest: Float) -> String {
+        String(format: "%.1f dB", 20 * log10(Double(crest)))
     }
 
     // MARK: - Empty states
@@ -266,6 +339,7 @@ struct SpectrumAnalyzerView: View {
     private func poll() {
         let next = playbackManager.audioPlayer.spectrum
         snapshot = next
+        levels = playbackManager.audioPlayer.levels
         guard mode == .waterfall else { return }
         guard let next else {
             // Stopped: drop the history so a restart starts clean.
