@@ -60,6 +60,29 @@ Geosmin refuses to play a file whose rate the DAC doesn't advertise, naming the 
 <img src="images/dacprobing.jpg" width="320" alt="DAC capabilities probe listing hi-res PCM and DoP carrier rates; locked rows are marked"/>
 </p>
 
+## Seeing what the DAC is playing
+
+**Spectrum analyzer** (Window → Spectrum Analyzer, ⌥⌘S) opens a real-time FFT of the stream in Direct mode. A read-only tap on the render callback feeds a lock-free FFT — no allocations, no locks on the audio thread — and DoP streams are decoded to PCM with the same 256-tap filter the shared-mode SACD path uses, so the spectrum matches the DAC's reconstructed output rather than a resampled guess. A Bars/Waterfall toggle switches to a scrolling spectrogram with log-spaced frequency and heat-mapped magnitude, and a live level strip reports true peak (with hold), a ~100 ms RMS window, and crest factor.
+
+<p align="center">
+<img src="images/FTT.jpg" width="400" alt="Geosmin spectrum analyzer showing log-spaced FFT bars"/>
+<img src="images/wave.jpg" width="400" alt="Geosmin spectrogram waterfall with heat-mapped magnitude over time"/>
+</p>
+
+The signal-path panel backs the bit-perfect claim with measurements rather than assertions: underrun counts, a 30-second ring-buffer fill sparkline that shows the decoder staying ahead (or dipping on a seek), and — for DoP — a marker-integrity check that validates the 0x05/0xFA marker cadence on every packed word handed to the DAC, with per-track violation counters.
+
+<p align="center">
+<img src="images/signalpath.jpg" width="400" alt="Geosmin signal-path panel with ring-fill sparkline and DoP marker integrity counters"/>
+</p>
+
+## Measuring dynamic range and loudness
+
+Right-click any track → **Measure Dynamic Range**. One decode pass computes both the official **DR14** value (3-second blocks, second-highest block peak, loudest 20% dropped — the `dr14_t.meter` algorithm, verified bit-exact against the reference implementation) and **EBU R128 / BS.1770 integrated loudness** in LUFS with the standard absolute and relative gating, cross-checked against FFmpeg's `ebur128`. Results appear in the track's Audio Analysis section and persist in your library database. Works on PCM and DSD alike — DSF and SACD ISO tracks are decoded through the same DoP stack. Measurement is display-only: nothing here ever touches playback, and Direct mode stays bit-perfect.
+
+<p align="center">
+<img src="images/DR.jpg" width="400" alt="Geosmin track detail showing measured true-DR and loudness values"/>
+</p>
+
 ## Hardware testing
 
 Direct mode has been verified on a **Topping DX5 II** (USB, XMOS XU316) with Core Audio hog mode active and both physical and virtual stream formats locked to non-mixable integer PCM matching the DAC's display:
@@ -82,6 +105,11 @@ Why no DSD512: DoP packs 16 DSD bits per 24-bit PCM sample, so DSD256 (11.2896 M
 - Folder-based offline library and folder tree view
 - 40+ audio formats, plus CUE sheets and stereo SACD ISOs
 - DAC capabilities probe: see and verify which sample rates your DAC locks to
+- Real-time spectrum analyzer with spectrogram waterfall and true-peak / RMS / crest meters (Direct mode)
+- Signal integrity readouts: underruns, ring-buffer fill sparkline, DoP marker integrity
+- Per-track true-DR (DR14) and EBU R128 loudness measurement
+- A-B repeat for critical listening, gapless in both output modes
+- Top-25 plays statistics over your deduplicated library
 - Gapless playback, crossfade, ReplayGain, 10-band EQ, spatial audio, and AirPlay 2 (in normal mode)
 - Drag-and-drop play queue, regular and smart playlists, M3U import/export, sidebar pinning
 - Synced lyrics, mini player, immersive view, menu bar / dock controls
