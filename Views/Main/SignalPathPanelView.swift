@@ -13,8 +13,23 @@ struct SignalPathPanelView: View {
     @ObservedObject var playbackManager: PlaybackManager
     @State private var snapshot: SignalPathSnapshot?
     @State private var copied = false
+    /// Swaps the popover's content to the DAC capabilities probe. A sheet would
+    /// misbehave inside a popover, so the probe takes over this panel instead.
+    @State private var showingProbe = false
 
     var body: some View {
+        Group {
+            if showingProbe {
+                DACCapabilitiesView(playbackManager: playbackManager, dismissTitle: "Back") {
+                    showingProbe = false
+                }
+            } else {
+                signalPathContent
+            }
+        }
+    }
+
+    private var signalPathContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("SIGNAL PATH")
                 .font(.system(size: 9, weight: .semibold))
@@ -37,6 +52,8 @@ struct SignalPathPanelView: View {
                 verdictView(snapshot)
 
                 copyButton(snapshot)
+
+                probeButton
             } else {
                 ProgressView()
                     .controlSize(.small)
@@ -102,6 +119,12 @@ struct SignalPathPanelView: View {
     }
 
     // MARK: - Copy report
+
+    private var probeButton: some View {
+        Button("Probe DAC rates…") { showingProbe = true }
+            .controlSize(.small)
+            .frame(maxWidth: .infinity)
+    }
 
     private func copyButton(_ snapshot: SignalPathSnapshot) -> some View {
         Button(action: { copy(snapshot) }) {

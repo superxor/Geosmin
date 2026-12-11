@@ -307,7 +307,7 @@ public final class DirectOutput: @unchecked Sendable {
         deviceID = device.id
         let rate = source.signal.sampleRate
         guard supportsRate(device.id, rate) else {
-            throw DirectFailure(message: "The DAC does not advertise \(Int(rate)) Hz, which this file needs")
+            throw DirectFailure(message: rateGateMessage(transport: source.signal.transport, rate: rate))
         }
         if savedDefaultOutput == nil {
             savedDefaultOutput = defaultDevice(kAudioHardwarePropertyDefaultOutputDevice)
@@ -747,6 +747,22 @@ private func supportsRate(_ device: AudioDeviceID, _ rate: Double) -> Bool {
     var ranges = [AudioValueRange](repeating: AudioValueRange(mMinimum: 0, mMaximum: 0), count: count)
     guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &ranges) == noErr else { return false }
     return ranges.contains { rate >= $0.mMinimum - 1 && rate <= $0.mMaximum + 1 }
+}
+
+/// Names the refused format so the error says "can't open DSD256" instead of
+/// just quoting a DoP carrier rate the listener won't recognize.
+private func rateGateMessage(transport: String, rate: Double) -> String {
+    guard transport == "dop" else {
+        return "The DAC doesn't advertise \(Int(rate).formatted()) Hz, which this file needs"
+    }
+    let speed: String
+    switch rate {
+    case ..<200_000: speed = "DSD64"
+    case ..<400_000: speed = "DSD128"
+    case ..<800_000: speed = "DSD256"
+    default: speed = "DSD512"
+    }
+    return "The DAC can't open \(speed): it doesn't advertise the \(Int(rate).formatted()) Hz DoP carrier this file needs"
 }
 
 private func nominalRate(_ device: AudioDeviceID) -> Double {

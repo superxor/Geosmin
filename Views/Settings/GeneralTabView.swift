@@ -39,6 +39,7 @@ struct GeneralTabView: View {
     private var directDeviceName = ""
 
     @State private var outputDevices: [String] = []
+    @State private var showDACCapabilities = false
 
     private var directOutputBinding: Binding<Bool> {
         Binding(
@@ -92,6 +93,9 @@ struct GeneralTabView: View {
                     }
                 }
 
+                Button("Probe DAC rates…") { showDACCapabilities = true }
+                    .help("Shows which sample rates the DAC accepts, and verifies them by setting the device to each rate in turn")
+
                 Toggle("Crossfade tracks", isOn: $crossfadeEnabled)
                     .disabled(directOutputEnabled)
                     .help("Fades one track out as the next fades in")
@@ -122,6 +126,11 @@ struct GeneralTabView: View {
         .formStyle(.grouped)
         .scrollDisabled(true)
         .padding(5)
+        .sheet(isPresented: $showDACCapabilities) {
+            DACCapabilitiesView(playbackManager: playbackManager, dismissTitle: "Done") {
+                showDACCapabilities = false
+            }
+        }
         .onAppear {
             outputDevices = DirectOutput.outputDeviceNames()
             crossfadeEnabled = playbackManager.isCrossfadeEnabled()

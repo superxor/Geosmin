@@ -125,7 +125,7 @@
         "DEVELOPMENT_TEAM[sdk=macosx*]": "B53W6J5RWK",
         "ENABLE_APP_SANDBOX": "NO",
         "ENABLE_HARDENED_RUNTIME[config=Debug]": "NO",
-        "ENABLE_HARDENED_RUNTIME[config=Dev]": "YES",
+        "ENABLE_HARDENED_RUNTIME[config=Dev]": "NO",
         "ENABLE_HARDENED_RUNTIME[config=Release]": "YES",
         "ENABLE_INCOMING_NETWORK_CONNECTIONS": "NO",
         "ENABLE_OUTGOING_NETWORK_CONNECTIONS": "YES",
