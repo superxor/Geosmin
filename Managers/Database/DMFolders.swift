@@ -701,6 +701,10 @@ extension DatabaseManager {
     }
     // MARK: - Private Helpers
 
+    // swiftlint:disable cyclomatic_complexity
+    // The branchy classification below is deliberate: one enumeration pass handles
+    // audio, CUE, ISO, artwork and unsupported files, and splitting it would mean
+    // walking the folder tree several times.
     /// Single-pass enumeration: collect music files, unsupported files, and folder artwork
     /// - Parameter deferArtworkLoading: When true (slow FS), collect artwork paths without reading files
     private func enumerateFolderContents(
@@ -871,6 +875,7 @@ extension DatabaseManager {
             failedPaths: failedPaths
         )
     }
+    // swiftlint:enable cyclomatic_complexity
 
     /// Remove tracks from database that no longer exist in the filesystem
     private func removeDeletedTracks(

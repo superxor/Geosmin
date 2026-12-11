@@ -134,10 +134,12 @@ check_secrets() {
     log "Secrets validated ($secrets)"
 }
 
-# Progress animation
+# Progress animation (skipped when stdout is not an interactive terminal,
+# e.g. in CI: tput fails there and would kill the script under set -e)
 show_progress() {
     local pid=$1
-    tput civis  # Hide cursor
+    [ -t 1 ] && [ -n "${TERM:-}" ] || return 0
+    tput civis 2>/dev/null || return 0  # Hide cursor
     while kill -0 $pid 2>/dev/null; do
         for dots in "" "." ".." "..."; do
             printf "\r   Building%-4s " "$dots"
@@ -146,7 +148,7 @@ show_progress() {
         done
     done
     printf "\r                    \r"
-    tput cnorm  # Show cursor
+    tput cnorm 2>/dev/null || true  # Show cursor
 }
 
 # Run xcodebuild with standard parameters
@@ -240,16 +242,20 @@ create_installer() {
     local error_log="$BUILD_DIR/build-$suffix.log"
     
     # Step 1: Archive
+    # Capture the status instead of letting set -e abort here, so the log
+    # diagnostics below always get a chance to run in CI.
     info "Archiving for $display_name..."
+    local build_rc=0
     run_build archive "$error_log" "$arch" \
         -archivePath "$archive_path" \
         -destination "platform=macOS" \
         MARKETING_VERSION="$VERSION" \
-        CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
-    
-    if [ ! -d "$archive_path" ]; then
+        CURRENT_PROJECT_VERSION="$BUILD_NUMBER" || build_rc=$?
+
+    if [ "$build_rc" -ne 0 ] || [ ! -d "$archive_path" ]; then
         error "Archive failed for $display_name! Check $error_log for details"
         grep -E "(error:|ERROR:|failed|FAILED)" "$error_log" 2>/dev/null | tail -10
+        tail -20 "$error_log" 2>/dev/null
         return 1
     fi
     

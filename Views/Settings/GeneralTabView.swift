@@ -78,6 +78,7 @@ struct GeneralTabView: View {
 
             Section("Playback") {
                 Toggle("Direct output to DAC", isOn: directOutputBinding)
+                    // swiftlint:disable:next line_length
                     .help("Sends integer PCM and DSD-over-PCM straight to the DAC at the file's sample rate. EQ, crossfade, ReplayGain and software volume stay off, because they would change the bits.")
                 if directOutputEnabled {
                     Picker("Output device", selection: $directDeviceName) {
