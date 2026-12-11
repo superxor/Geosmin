@@ -50,6 +50,16 @@ You can toggle it in **Settings → General → Playback** under **Direct output
 
 When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like WMA or Musepack), Geosmin will prompt you to turn Direct mode off.
 
+### Checking what your DAC supports
+
+Not sure what your DAC can actually do? Open **Probe DAC rates** in **Settings → General → Playback** (the same button lives in the signal-path panel behind the player's format badge). The read-only list shows which rates the device advertises — hi-res PCM plus the DoP carrier rates behind DSD64/128/256 — without interrupting playback. **Verify rates** goes further and sets the DAC to each rate in turn to confirm it really locks, so you can tell an advertised rate from one the hardware actually holds.
+
+Geosmin refuses to play a file whose rate the DAC doesn't advertise, naming the format it can't open (e.g. *"The DAC can't open DSD256…"*), so a track never gets silently resampled to sneak past a limit — whatever the verdict, what reaches the DAC is bit-perfect.
+
+<p align="center">
+<img src="images/dacprobing.jpg" width="320" alt="DAC capabilities probe listing hi-res PCM and DoP carrier rates; locked rows are marked"/>
+</p>
+
 ## Hardware testing
 
 Direct mode has been verified on a **Topping DX5 II** (USB, XMOS XU316) with Core Audio hog mode active and both physical and virtual stream formats locked to non-mixable integer PCM matching the DAC's display:
@@ -71,6 +81,7 @@ Why no DSD512: DoP packs 16 DSD bits per 24-bit PCM sample, so DSD256 (11.2896 M
 
 - Folder-based offline library and folder tree view
 - 40+ audio formats, plus CUE sheets and stereo SACD ISOs
+- DAC capabilities probe: see and verify which sample rates your DAC locks to
 - Gapless playback, crossfade, ReplayGain, 10-band EQ, spatial audio, and AirPlay 2 (in normal mode)
 - Drag-and-drop play queue, regular and smart playlists, M3U import/export, sidebar pinning
 - Synced lyrics, mini player, immersive view, menu bar / dock controls
