@@ -52,6 +52,8 @@ struct GeosminApp: App {
         
         equalizerWindow
 
+        spectrumAnalyzerWindow
+
         reportProblemWindow
 
         acknowledgementsWindow
@@ -85,6 +87,15 @@ struct GeosminApp: App {
         .handlesExternalEvents(matching: [])
         .defaultSize(width: 500, height: 300)
         .windowResizability(.contentSize)
+    }
+
+    private var spectrumAnalyzerWindow: some Scene {
+        WindowGroup("Spectrum Analyzer", id: "spectrum-analyzer") {
+            SpectrumAnalyzerView()
+                .environmentObject(appCoordinator.playbackManager)
+        }
+        .handlesExternalEvents(matching: [])
+        .defaultSize(width: 720, height: 320)
     }
 
     private var reportProblemWindow: some Scene {
@@ -474,6 +485,13 @@ extension GeosminApp {
                 menuItemLabel(String(localized: "Equalizer"), systemImage: "slider.vertical.3")
             }
             .keyboardShortcut("e", modifiers: [.command, .option])
+
+            Button {
+                openWindow(id: "spectrum-analyzer")
+            } label: {
+                menuItemLabel(String(localized: "Spectrum Analyzer"), systemImage: Icons.waveform)
+            }
+            .keyboardShortcut("s", modifiers: [.command, .option])
 
             Button {
                 MiniPlayerWindowManager.shared.show()

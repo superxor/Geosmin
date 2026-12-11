@@ -28,10 +28,13 @@ struct HomeSidebarItem: SidebarItem {
     let source: ItemSource
 
     /// The always-present rows; everything below is a pin, including Artists and Albums.
+    /// `.statistics` is the exception: a fixed row appended *after* the pins, so it
+    /// never joins the reorderable region and cannot be removed.
     enum HomeItemType: CaseIterable {
         case discover
         case tracks
         case internetRadio
+        case statistics
 
         var stableID: UUID {
             switch self {
@@ -41,6 +44,8 @@ struct HomeSidebarItem: SidebarItem {
                 return makeStableID("00000000-0000-0000-0000-000000000001")
             case .internetRadio:
                 return makeStableID("00000000-0000-0000-0000-000000000004")
+            case .statistics:
+                return makeStableID("00000000-0000-0000-0000-000000000005")
             }
         }
 
@@ -56,6 +61,7 @@ struct HomeSidebarItem: SidebarItem {
             case .discover: return String(localized: "Discover")
             case .tracks: return String(localized: "Tracks")
             case .internetRadio: return String(localized: "Internet Radio")
+            case .statistics: return String(localized: "Statistics")
             }
         }
 
@@ -64,6 +70,7 @@ struct HomeSidebarItem: SidebarItem {
             case .discover: return Icons.sparkles
             case .tracks: return Icons.musicNote
             case .internetRadio: return Icons.radioFill
+            case .statistics: return Icons.chartBar
             }
         }
     }
@@ -91,6 +98,8 @@ struct HomeSidebarItem: SidebarItem {
             self.subtitle = String(localized: "\(trackCount ?? 0) songs")
         case .internetRadio:
             self.subtitle = String(localized: "\(stationCount ?? 0) stations")
+        case .statistics:
+            self.subtitle = nil
         }
     }
 

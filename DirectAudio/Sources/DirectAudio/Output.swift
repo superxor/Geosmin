@@ -5,6 +5,20 @@ import Foundation
 private let savedDeviceKey = "directOutputSavedDevice"
 private let savedRateKey = "directOutputSavedRate"
 
+/// Lock-free single-word load/store for the signal-integrity counters and the
+/// spectrum publisher. The audio thread writes, the main thread reads; atomic
+/// accesses keep the render callback allocation- and lock-free without data
+/// races. Shared with `SpectrumAnalyzer` in this module.
+enum Atomic {
+    static func load(_ pointer: UnsafeMutablePointer<Int64>) -> Int64 {
+        OSAtomicAdd64(0, pointer)
+    }
+
+    static func store(_ value: Int64, to pointer: UnsafeMutablePointer<Int64>) {
+        OSAtomicCompareAndSwap64Barrier(pointer.pointee, value, pointer)
+    }
+}
+
 public final class DirectOutput: @unchecked Sendable {
     public private(set) var state: String = "stopped"
     public private(set) var signal: DirectSignal?
@@ -24,6 +38,48 @@ public final class DirectOutput: @unchecked Sendable {
     public private(set) var pendingEntryId: String?
     /// Same-rate joins completed without stopping the device.
     public private(set) var splices = 0
+
+    // MARK: - Signal integrity counters
+
+    // Written from the audio thread in the render callback, read by the UI on
+    // the main thread. Accessed through Atomic so there are no data races and
+    // no locks in the callback.
+
+    /// Render callbacks that had to pad with silence because the ring buffer
+    /// ran dry. Each callback that hits a short read counts once, so a
+    /// sustained stall counts per callback rather than per zeroed byte.
+    private var underrunsRaw: Int64 = 0
+    /// The ring's fill level (bytes) as seen by the last callback, for the panel.
+    private var lastBufferedBytesRaw: Int64 = 0
+
+    /// Render callbacks that padded with silence since the last reset.
+    public var underruns: Int64 {
+        withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.load($0) }
+    }
+
+    /// Bytes currently buffered in the ring, as reported by the last callback.
+    public var bufferedBytes: Int64 {
+        withUnsafeMutablePointer(to: &lastBufferedBytesRaw) { Atomic.load($0) }
+    }
+
+    // MARK: - Spectrum tap
+
+    /// Read-only spectrum tap over the samples the render callback hands to the
+    /// DAC. Never modifies audio; the callback only feeds it preallocated,
+    /// lock-free buffers.
+    private let spectrumAnalyzer = SpectrumAnalyzer()
+
+    /// Latest spectrum frame, or nil when stopped / DoP transport / no audio yet.
+    /// Safe to poll from any thread.
+    public var spectrum: SpectrumSnapshot? {
+        spectrumAnalyzer.snapshot()
+    }
+
+    /// Clears both counters. Called when a new playback session starts.
+    public func resetIntegrityCounters() {
+        withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.store(0, to: $0) }
+        withUnsafeMutablePointer(to: &lastBufferedBytesRaw) { Atomic.store(0, to: $0) }
+    }
 
     public init() {}
 
@@ -124,6 +180,7 @@ public final class DirectOutput: @unchecked Sendable {
         seekGeneration = 0
         lock.unlock()
         dopOutputFrame = 0
+        resetIntegrityCounters()
         do {
             let source = try AudioSource.open(url)
             let device = try resolveDevice(deviceName)
@@ -231,6 +288,8 @@ public final class DirectOutput: @unchecked Sendable {
             AudioDeviceDestroyIOProcID(deviceID, procID)
             self.procID = nil
         }
+        // Callback is stopped, so the reset can't race a feed.
+        spectrumAnalyzer.reset()
         let deadline = Date().addingTimeInterval(2)
         while thread?.isFinished == false && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.01)
@@ -336,6 +395,15 @@ public final class DirectOutput: @unchecked Sendable {
         } else {
             deviceFormat = format
         }
+        spectrumAnalyzer.configure(
+            sampleRate: deviceFormat.mSampleRate,
+            channels: Int(deviceFormat.mChannelsPerFrame),
+            bytesPerFrame: Int(deviceFormat.mBytesPerFrame),
+            bitsPerChannel: Int(deviceFormat.mBitsPerChannel),
+            alignedHigh: (deviceFormat.mFormatFlags & kAudioFormatFlagIsAlignedHigh) != 0,
+            dop: isDoPTransport,
+            dsdRate: source.signal.dsdRate.map { Double($0) }
+        )
         // High sample rates (DoP 352.8 / 705.6 kHz) have sub-millisecond callback
         // budgets at 512 frames; give the IOProc a larger slice so it never drops.
         setBufferFrames(device.id, target: rate >= 352_800 ? 2048 : 512)
@@ -611,18 +679,35 @@ public final class DirectOutput: @unchecked Sendable {
         let buffers = UnsafeMutableAudioBufferListPointer(list)
         let isPaused = paused
         let isDoP = isDoPTransport
+        var shortRead = false
         for buffer in buffers {
             guard let data = buffer.mData else { continue }
             let needed = Int(buffer.mDataByteSize)
             if isDoP {
                 renderDoP(data, count: needed, silenceOnly: isPaused)
+                // Read-only tap: demodulates the DoP frames the DAC is about
+                // to play. Lock-free; silence padding dips the spectrum.
+                spectrumAnalyzer.feed(data, byteCount: needed)
             } else if isPaused {
                 memset(data, 0, needed)
             } else {
                 let got = ring.read(into: data, count: needed)
-                if got < needed { memset(data.advanced(by: got), 0, needed - got) }
+                if got < needed {
+                    memset(data.advanced(by: got), 0, needed - got)
+                    shortRead = true
+                }
+                // Read-only tap of exactly what the DAC is about to play.
+                // Allocation- and lock-free; silence padding is included, so
+                // an underrun visibly dips the spectrum.
+                spectrumAnalyzer.feed(data, byteCount: needed)
             }
         }
+        // Integrity counters: one atomic store per callback, never in a loop.
+        // A short read means the decoder fell behind and silence was padded.
+        if shortRead {
+            withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.store(Atomic.load($0) + 1, to: $0) }
+        }
+        withUnsafeMutablePointer(to: &lastBufferedBytesRaw) { Atomic.store(Int64(ring.count), to: $0) }
     }
 
     /// Markers are applied here, one per output frame, including the 0x69 DSD
@@ -647,7 +732,11 @@ public final class DirectOutput: @unchecked Sendable {
         } else {
             let got = ring.read(into: raw, count: chunk * 4)
             whole = got - (got % 4)
-            if whole < chunk * 4 { memset(raw.advanced(by: whole), 0x69, chunk * 4 - whole) }
+            if whole < chunk * 4 {
+                memset(raw.advanced(by: whole), 0x69, chunk * 4 - whole)
+                // DoP padding is silence too: the decoder fell behind.
+                withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.store(Atomic.load($0) + 1, to: $0) }
+            }
         }
         if channels == 2 && frameBytes == 8 && width == 4 {
             let out32 = data.assumingMemoryBound(to: UInt32.self)

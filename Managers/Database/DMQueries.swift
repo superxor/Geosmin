@@ -564,15 +564,37 @@ extension DatabaseManager {
         }
     }
 
+    /// SQL expression reducing `tracks.path` to the backing file it represents.
+    /// CUE and SACD tracks are virtual rows persisted as `<backing>#cue=...` /
+    /// `<backing>#sacd=...`; the fragment after `#` is a locator, not part of the
+    /// filename. Deduplicating file size by this key counts each physical file once
+    /// instead of once per virtual track that shares the backing.
+    static let trackBackingKeySQL = """
+        CASE
+            WHEN instr(tracks.path, '#cue=') > 0 THEN substr(tracks.path, 1, instr(tracks.path, '#cue=') - 1)
+            WHEN instr(tracks.path, '#sacd=') > 0 THEN substr(tracks.path, 1, instr(tracks.path, '#sacd=') - 1)
+            ELSE tracks.path
+        END
+        """
+
     /// Sum of `file_size` across all tracks, in bytes. Honors the
-    /// duplicate-hiding preference.
+    /// duplicate-hiding preference. Counts each physical file once: CUE/SACD
+    /// virtual tracks share a backing file and each store that file's full size,
+    /// so the sum is deduplicated by `trackBackingKeySQL`.
     func getTotalFileSize() -> Int64 {
         do {
+            let hideDuplicates = UserDefaults.standard.bool(forKey: "hideDuplicateTracks")
+            let duplicateClause = hideDuplicates ? "AND is_duplicate = 0" : ""
+            let sql = """
+                SELECT COALESCE(SUM(sz), 0) FROM (
+                    SELECT MAX(file_size) AS sz
+                    FROM tracks
+                    WHERE 1 = 1 \(duplicateClause)
+                    GROUP BY \(DatabaseManager.trackBackingKeySQL)
+                )
+                """
             return try dbQueue.read { db in
-                let result = try applyDuplicateFilter(Track.all())
-                    .select(sum(Column("file_size")), as: Int64.self)
-                    .fetchOne(db)
-                return result ?? 0
+                try Int64.fetchOne(db, sql: sql) ?? 0
             }
         } catch {
             Logger.error("Failed to get total file size: \(error)")

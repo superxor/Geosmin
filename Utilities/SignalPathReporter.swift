@@ -157,6 +157,7 @@ enum SignalPathReporter {
         } else {
             engineRows.append(.init(label: "Device", value: "Unreadable", dimmed: true))
         }
+        appendIntegrityRows(&engineRows, manager: manager, direct: direct)
         sections.append(.init(title: "Output", rows: engineRows))
 
         // MARK: Verdict
@@ -212,6 +213,28 @@ enum SignalPathReporter {
     }
 
     // MARK: - Helpers
+
+    /// Signal integrity: measured, not asserted. The underrun counter is
+    /// written by the render callback and counts callbacks that padded with
+    /// silence because the decoder fell behind. Direct mode only - the shared
+    /// mixer has no application-level ring to measure.
+    private static func appendIntegrityRows(
+        _ rows: inout [SignalPathSnapshot.Row],
+        manager: PlaybackManager,
+        direct: Bool
+    ) {
+        guard direct, let underruns = manager.audioPlayer.underruns else { return }
+        let value: String
+        if underruns == 0 {
+            value = "0 - decoder kept ahead"
+        } else {
+            value = "\(underruns) silence-padded callback\(underruns == 1 ? "" : "s")"
+        }
+        rows.append(.init(label: "Underruns", value: value, dimmed: underruns == 0))
+        if let buffered = manager.audioPlayer.bufferedBytes {
+            rows.append(.init(label: "Buffered", value: "\(buffered / 1024) KB", dimmed: true))
+        }
+    }
 
     /// Direct mode uses the chosen device, falling back to the system default;
     /// system mode always runs on whatever macOS outputs to.

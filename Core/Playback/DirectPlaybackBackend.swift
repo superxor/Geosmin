@@ -73,6 +73,16 @@ final class DirectPlaybackBackend: PlaybackBackend {
     var state: AudioPlayerState { playbackState }
     var currentPlaybackProgress: Double { output.progress }
     var duration: Double { output.duration }
+
+    /// Render callbacks that padded with silence since the current track
+    /// started. Zero means the decoder kept ahead of the DAC for the whole
+    /// session; a rising number means audible dropouts are likely.
+    var underruns: Int { Int(output.underruns) }
+    /// Ring-buffer fill in bytes as seen by the last render callback.
+    var bufferedBytes: Int { Int(output.bufferedBytes) }
+    /// Latest spectrum frame from the render callback's read-only tap; nil
+    /// when stopped. DoP streams are demodulated to the underlying DSD audio.
+    var spectrum: SpectrumSnapshot? { output.spectrum }
     var currentEntryId: AudioEntryId? {
         queueLock.lock()
         defer { queueLock.unlock() }

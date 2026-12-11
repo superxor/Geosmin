@@ -1,0 +1,521 @@
+import Foundation
+
+/// One published spectrum frame: magnitudes folded into log-spaced bands,
+/// plus per-band peak hold. Magnitudes are normalised 0...1 on a dB scale
+/// (-80 dB -> 0, 0 dBFS -> 1).
+public struct SpectrumSnapshot: Sendable {
+    public let magnitudes: [Float]
+    public let peaks: [Float]
+    public let bandCount: Int
+    public let sampleRate: Double
+    public let minFrequency: Double
+    public let maxFrequency: Double
+    /// True when the frame was decoded from a DoP/DSD stream; `sampleRate`
+    /// is then the decoded PCM rate, not a native PCM stream rate.
+    public let decodedFromDSD: Bool
+    /// Underlying DSD rate when `decodedFromDSD`, else 0.
+    public let dsdRate: Double
+}
+
+/// Read-only spectrum tap for the direct output path.
+///
+/// The render callback feeds it the exact samples the DAC is about to play;
+/// it converts them to mono floats, runs a 2048-point FFT behind a Hann
+/// window, folds the result into 64 log-spaced bands and publishes the frame
+/// through a round-robin slot array. Everything on the audio-thread side is
+/// preallocated: no locks, no heap allocation, no syscalls in `feed`. The UI
+/// polls `snapshot()` from the main thread and copies the latest published
+/// slot; a slot is only rewritten eight generations later, so the copy can
+/// never race a write in practice.
+///
+/// DoP transport is decoded like the DAC decodes it: the 1-bit stream is
+/// stripped of markers, low-passed and decimated to a PCM-rate buffer, so the
+/// displayed spectrum matches what the DAC's own meter shows instead of the
+/// raw noise-shaped bit stream.
+public final class SpectrumAnalyzer: @unchecked Sendable {
+    // MARK: - Tunables
+
+    private static let bandCount = 64
+    private static let fftSize = 2048
+    private static let slotCount = 8
+    private static let minFrequency = 20.0
+    /// Analysed at most every ~12 ms regardless of callback size, so 768 kHz
+    /// streams don't burn CPU on a 0.6 ms callback.
+    private static let minAnalysisIntervalNs: UInt64 = 12_000_000
+
+    // MARK: - Audio-thread state (touched only by the render callback)
+
+    private let fftN = SpectrumAnalyzer.fftSize
+    private let bands = SpectrumAnalyzer.bandCount
+
+    private var inputRing = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
+    private var writeIndex = 0
+    private var framesSinceAnalysis = 0
+    private var lastAnalysisNs: UInt64 = 0
+
+    private var sampleRate: Double = 44_100
+    private var channels = 2
+    private var bytesPerFrame = 8
+    private var sampleWidth = 4
+    private var significantBits = 32
+    private var alignedHigh = false
+    /// True while the render callback carries DoP frames instead of PCM.
+    private var isDoP = false
+
+    // MARK: - DSD decode state (DoP mode only)
+
+    /// Underlying DSD rate; the decoded PCM runs at `decoder.outputRate`.
+    private var dsdRate: Double = 2_822_400
+    /// The same DSD -> PCM filter the shared-mode SACD path uses (see
+    /// `SACDPCMDecoder`): 256-tap windowed-sinc low-pass + decimation. Feeding
+    /// the tapped DoP bytes through it is what makes the display match the
+    /// DAC's decoded output instead of the raw 1-bit noise-shaped stream.
+    private var dsdDecoder: DSDStreamDecoder?
+    /// Reconstructed per-channel DSD bytes and the Float PCM the decoder
+    /// writes into, plus a small pending buffer holding DSD bytes that don't
+    /// yet fill a whole decimation frame. All preallocated so the render
+    /// callback never allocates.
+    private var dsdLeftBytes: [UInt8] = []
+    private var dsdRightBytes: [UInt8] = []
+    private var decodedL: [Float] = []
+    private var decodedR: [Float] = []
+    private var pendingL: [UInt8] = []
+    private var pendingR: [UInt8] = []
+    private var pendingCount = 0
+
+    // Preallocated FFT scratch and tables.
+    private let window = SpectrumAnalyzer.makeHannWindow(SpectrumAnalyzer.fftSize)
+    private let twiddleRe: [Float]
+    private let twiddleIm: [Float]
+    private let bitReversed: [Int]
+    private var re = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
+    private var im = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
+
+    /// Inclusive upper bin per band, recomputed on `configure`.
+    private var bandHiBin = [Int](repeating: 0, count: SpectrumAnalyzer.bandCount)
+
+    private var displayed = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
+    private var peaks = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
+
+    // MARK: - Published state (written by the callback, read by the UI)
+
+    private var slotMagnitudes = [Float](
+        repeating: 0,
+        count: SpectrumAnalyzer.slotCount * SpectrumAnalyzer.bandCount
+    )
+    private var slotPeaks = [Float](
+        repeating: 0,
+        count: SpectrumAnalyzer.slotCount * SpectrumAnalyzer.bandCount
+    )
+    private var publishedGeneration: Int64 = 0
+
+    public init() {
+        let n = SpectrumAnalyzer.fftSize
+        var reTable = [Float](repeating: 0, count: n / 2)
+        var imTable = [Float](repeating: 0, count: n / 2)
+        for k in 0..<n / 2 {
+            let angle = -2 * Float.pi * Float(k) / Float(n)
+            reTable[k] = cos(angle)
+            imTable[k] = sin(angle)
+        }
+        twiddleRe = reTable
+        twiddleIm = imTable
+        var bits = [Int](repeating: 0, count: n)
+        let logN = Int(log2(Float(n)))
+        for i in 0..<n {
+            var reversed = 0
+            for b in 0..<logN {
+                reversed = (reversed << 1) | ((i >> b) & 1)
+            }
+            bits[i] = reversed
+        }
+        bitReversed = bits
+    }
+
+    // MARK: - Configuration
+
+    /// Reconfigures for a new stream. Called before the render callback runs,
+    /// so it may touch the audio-thread state freely.
+    ///
+    /// In `dop` mode the device format carries DoP markers around the raw DSD
+    /// bits; `dsdRate` is the underlying DSD frequency. The tapped DoP bytes
+    /// are decoded to PCM with `DSDStreamDecoder` (the same filter the
+    /// shared-mode SACD path uses) and the bands are computed against the
+    /// decoded PCM rate. In PCM mode the carrier carries plain little-endian
+    /// samples.
+    public func configure(
+        sampleRate: Double,
+        channels: Int,
+        bytesPerFrame: Int,
+        bitsPerChannel: Int,
+        alignedHigh: Bool,
+        dop: Bool = false,
+        dsdRate: Double? = nil
+    ) {
+        self.channels = max(channels, 1)
+        self.bytesPerFrame = max(bytesPerFrame, self.channels)
+        self.sampleWidth = max(self.bytesPerFrame / self.channels, 1)
+        self.alignedHigh = alignedHigh
+        if dop {
+            self.isDoP = true
+            // renderDoP always packs with containerShift(significantBits: 24),
+            // so the DoP carrier's DSD bits sit 8 bits up regardless of what
+            // the device reports for mBitsPerChannel. Pin the unshift to 8 so
+            // the demod can't drift if a DAC advertises 32-bit.
+            self.significantBits = 24
+            // The carrier runs at 1/16 the DSD rate (16 DSD bits per channel
+            // per DoP frame). Decode DSD -> PCM with the shared-mode filter.
+            let rate = max(dsdRate ?? sampleRate * 16, 1)
+            self.dsdRate = rate
+            let decoder = DSDStreamDecoder(dsdRate: rate)
+            self.dsdDecoder = decoder
+            self.sampleRate = decoder.outputRate
+            self.pendingCount = 0
+        } else {
+            self.isDoP = false
+            self.dsdDecoder = nil
+            self.significantBits = min(max(bitsPerChannel, 8), 32)
+            self.sampleRate = max(sampleRate, 1)
+        }
+        writeIndex = 0
+        framesSinceAnalysis = 0
+        lastAnalysisNs = 0
+        for i in 0..<inputRing.count { inputRing[i] = 0 }
+        for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }
+        computeBandBins()
+        withUnsafeMutablePointer(to: &publishedGeneration) { Atomic.store(0, to: $0) }
+    }
+
+    private func computeBandBins() {
+        let n = fftN
+        let binHz = sampleRate / Double(n)
+        guard binHz > 0 else { return }
+        let minF = SpectrumAnalyzer.minFrequency
+        let maxF = sampleRate / 2
+        let ratio = pow(maxF / minF, 1 / Double(bands))
+        // Contiguous, monotonically advancing bin ranges: each band covers
+        // [previous hi + 1, this band's upper edge], clamped to the usable
+        // bins. At very high rates the top bands collapse onto the last bin
+        // instead of going empty.
+        var cursor = 0
+        let lastBin = n / 2 - 1
+        for band in 0..<bands {
+            let hi = minF * pow(ratio, Double(band + 1))
+            var hiBin = min(lastBin, max(cursor, Int((hi / binHz).rounded(.up))))
+            if hiBin > lastBin { hiBin = lastBin }
+            bandHiBin[band] = hiBin
+            cursor = hiBin + 1
+            if cursor > lastBin {
+                // Remaining bands share the final bin.
+                for rest in (band + 1)..<bands {
+                    bandHiBin[rest] = lastBin
+                }
+                break
+            }
+        }
+    }
+
+    // MARK: - Audio-thread ingestion
+
+    /// Feeds the samples the DAC is about to play. `data` is little-endian
+    /// PCM in the device format given to `configure`, or interleaved DoP
+    /// words when configured for DoP (marker byte plus 16 DSD bits per
+    /// channel). Allocation- and lock-free.
+    public func feed(_ data: UnsafeMutableRawPointer, byteCount: Int) {
+        let frames = byteCount / bytesPerFrame
+        guard frames > 0 else { return }
+        if isDoP {
+            feedDoP(data, frames: frames)
+        } else {
+            guard significantBits >= 16 else { return }
+            feedPCM(data, frames: frames)
+        }
+        maybeAnalyze()
+    }
+
+    private func maybeAnalyze() {
+        let threshold = fftN / 2
+        guard framesSinceAnalysis >= threshold else { return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        let last = lastAnalysisNs
+        if last != 0, now &- last < SpectrumAnalyzer.minAnalysisIntervalNs { return }
+        lastAnalysisNs = now
+        framesSinceAnalysis = 0
+        analyze()
+    }
+
+    private func feedPCM(_ data: UnsafeMutableRawPointer, frames: Int) {
+        let base = data.bindMemory(to: UInt8.self, capacity: frames * bytesPerFrame)
+        for frame in 0..<frames {
+            var sum: Float = 0
+            let frameBase = frame * bytesPerFrame
+            for channel in 0..<channels {
+                sum += sample(at: base, offset: frameBase + channel * sampleWidth)
+            }
+            push(sum / Float(channels))
+        }
+    }
+
+    /// DoP frames: `renderDoP` writes interleaved 32-bit words, one per
+    /// channel (L then R), built as `((marker << 16) | byte0 << 8 | byte1)
+    /// << shift`. The 0x05/0xFA marker occupies the top byte; the low 16 bits
+    /// of each word are that channel's two raw DSD bytes.
+    ///
+    /// A raw 1-bit stream is just a noise-shaped wall, so this reconstructs
+    /// the per-channel DSD byte stream and runs it through `DSDStreamDecoder`
+    /// — the same 256-tap low-pass + decimation the shared-mode SACD path
+    /// uses — feeding the decoded PCM to the FFT. The display therefore
+    /// matches the DAC's decoded output. Allocation-free after warm-up.
+    private func feedDoP(_ data: UnsafeMutableRawPointer, frames: Int) {
+        guard let decoder = dsdDecoder else { return }
+        let wordCount = frames * 2 // 8 bytes per stereo frame = two words (L, R)
+        let base = data.bindMemory(to: UInt32.self, capacity: wordCount)
+        // Mirror containerShift(significantBits: 24): only high-aligned
+        // formats carry a shift; otherwise the words are used as-is.
+        let unshift = alignedHigh && significantBits < 32 ? UInt32(32 - significantBits) : 0
+
+        // Reconstruct the two DSD bytes each word carries, per channel.
+        let byteCount = frames * 2
+        if dsdLeftBytes.count < byteCount {
+            dsdLeftBytes = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: byteCount)
+            dsdRightBytes = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: byteCount)
+        }
+        for frame in 0..<frames {
+            let leftPayload = base[frame * 2] >> unshift
+            let rightPayload = base[frame * 2 + 1] >> unshift
+            dsdLeftBytes[frame * 2] = UInt8((leftPayload >> 8) & 0xFF)
+            dsdLeftBytes[frame * 2 + 1] = UInt8(leftPayload & 0xFF)
+            dsdRightBytes[frame * 2] = UInt8((rightPayload >> 8) & 0xFF)
+            dsdRightBytes[frame * 2 + 1] = UInt8(rightPayload & 0xFF)
+        }
+
+        // Append to the pending buffer, keeping it aligned to whole
+        // decimation frames so the FIR decimation never drifts.
+        let needed = pendingCount + byteCount
+        if pendingL.count < needed {
+            var grownL = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: max(needed, pendingL.count * 2))
+            var grownR = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: max(needed, pendingR.count * 2))
+            for i in 0..<pendingCount {
+                grownL[i] = pendingL[i]
+                grownR[i] = pendingR[i]
+            }
+            pendingL = grownL
+            pendingR = grownR
+        }
+        for i in 0..<byteCount {
+            pendingL[pendingCount + i] = dsdLeftBytes[i]
+            pendingR[pendingCount + i] = dsdRightBytes[i]
+        }
+        pendingCount += byteCount
+
+        let dec = decoder.bytesPerOutputFrame
+        let usable = pendingCount - (pendingCount % dec)
+        guard usable > 0 else { return }
+        let outFrames = usable / dec
+        if decodedL.count < outFrames {
+            decodedL = [Float](repeating: 0, count: outFrames)
+            decodedR = [Float](repeating: 0, count: outFrames)
+        }
+
+        pendingL.withUnsafeMutableBufferPointer { pL in
+            pendingR.withUnsafeMutableBufferPointer { pR in
+                decodedL.withUnsafeMutableBufferPointer { dL in
+                    decodedR.withUnsafeMutableBufferPointer { dR in
+                        let produced = decoder.process(
+                            left: pL.baseAddress!,
+                            right: pR.baseAddress!,
+                            byteCount: usable,
+                            outLeft: dL.baseAddress!,
+                            outRight: dR.baseAddress!,
+                            maxFrames: outFrames
+                        )
+                        for i in 0..<produced {
+                            push((dL[i] + dR[i]) * Float(0.5))
+                        }
+                        // Slide the unprocessed remainder to the front.
+                        let leftover = pendingCount - usable
+                        for i in 0..<leftover {
+                            pL[i] = pL[usable + i]
+                            pR[i] = pR[usable + i]
+                        }
+                        pendingCount = leftover
+                    }
+                }
+            }
+        }
+    }
+
+    @inline(__always)
+    private func push(_ value: Float) {
+        inputRing[writeIndex % fftN] = value
+        writeIndex += 1
+        framesSinceAnalysis += 1
+    }
+
+    @inline(__always)
+    private func sample(at base: UnsafePointer<UInt8>, offset: Int) -> Float {
+        var raw: UInt32 = 0
+        for byte in 0..<min(sampleWidth, 4) {
+            raw |= UInt32(base[offset + byte]) << (8 * byte)
+        }
+        switch (significantBits, sampleWidth, alignedHigh) {
+        case (32, 4, _):
+            return Float(Int32(bitPattern: raw)) / Float(Int32.max)
+        case (24, 4, true):
+            // 24 bits high-aligned in a 32-bit slot: arithmetic-shift the sign
+            // down from bit 31 to recover a signed [-2^23, 2^23) value.
+            return Float(Int32(bitPattern: raw) >> 8) / Float(1 << 23)
+        case (24, 4, false):
+            // 24 bits low-aligned in a 32-bit slot: move bit 23 to the sign
+            // position, reinterpret, then shift back down.
+            let value = Int32(bitPattern: (raw & 0x00FF_FFFF) << 8) >> 8
+            return Float(value) / Float(1 << 23)
+        case (24, 3, _):
+            // Packed 24-bit: low 24 bits, sign-extend through the 32-bit shift.
+            let value = Int32(bitPattern: raw << 8) >> 8
+            return Float(value) / Float(1 << 23)
+        default:
+            // Unknown container: treat the low 16 bits as signed PCM so the
+            // display still moves instead of showing a flat line.
+            let value = Int32(bitPattern: (raw & 0xFFFF) << 16) >> 16
+            return Float(value) / Float(1 << 15)
+        }
+    }
+
+    private func analyze() {
+        let n = fftN
+        // Gather the newest n frames into the windowed FFT input.
+        var start = writeIndex - n
+        if start < 0 { start = 0 }
+        for i in 0..<n {
+            let value = inputRing[(start + i) % n]
+            re[i] = value * window[i]
+            im[i] = 0
+        }
+        runFFT()
+
+        // Magnitudes -> bands -> normalised display values. Every band decays
+        // each frame, then bands covering a bin are raised to the frame max.
+        let scale = 4.0 / Float(n) // Hann coherent gain 0.5, single-sided.
+        for band in 0..<bands {
+            displayed[band] *= 0.82
+        }
+        var cursorBand = 0
+        for bin in 1..<(n / 2) {
+            let mag = sqrt(re[bin] * re[bin] + im[bin] * im[bin]) * scale
+            let db = 20 * log10(max(mag, 1e-6))
+            let normalised = min(max((db + 80) / 80, 0), 1)
+            while cursorBand < bands, bandHiBin[cursorBand] < bin {
+                cursorBand += 1
+            }
+            guard cursorBand < bands else { break }
+            displayed[cursorBand] = max(displayed[cursorBand], normalised)
+        }
+        for band in 0..<bands {
+            peaks[band] = max(peaks[band] * 0.985, displayed[band])
+        }
+        publish()
+    }
+
+    private func publish() {
+        var generation: Int64 = 0
+        withUnsafeMutablePointer(to: &publishedGeneration) { generation = Atomic.load($0) }
+        let next = generation &+ 1
+        let slot = Int(next % Int64(SpectrumAnalyzer.slotCount))
+        let base = slot * bands
+        for band in 0..<bands {
+            slotMagnitudes[base + band] = displayed[band]
+            slotPeaks[base + band] = peaks[band]
+        }
+        withUnsafeMutablePointer(to: &publishedGeneration) { Atomic.store(next, to: $0) }
+    }
+
+    // MARK: - Reader side
+
+    /// Copies the newest published frame, or nil if nothing has been analysed
+    /// yet (stopped, or paused before any audio).
+    public func snapshot() -> SpectrumSnapshot? {
+        var generation: Int64 = 0
+        withUnsafeMutablePointer(to: &publishedGeneration) { generation = Atomic.load($0) }
+        guard generation > 0 else { return nil }
+        let slot = Int(generation % Int64(SpectrumAnalyzer.slotCount))
+        let base = slot * bands
+        var magnitudes = [Float](repeating: 0, count: bands)
+        var peakValues = [Float](repeating: 0, count: bands)
+        for band in 0..<bands {
+            magnitudes[band] = slotMagnitudes[base + band]
+            peakValues[band] = slotPeaks[base + band]
+        }
+        return SpectrumSnapshot(
+            magnitudes: magnitudes,
+            peaks: peakValues,
+            bandCount: bands,
+            sampleRate: sampleRate,
+            minFrequency: SpectrumAnalyzer.minFrequency,
+            maxFrequency: sampleRate / 2,
+            decodedFromDSD: isDoP,
+            dsdRate: isDoP ? dsdRate : 0
+        )
+    }
+
+    /// Clears all state. Called when playback stops so a closed analyzer
+    /// window doesn't keep showing a frozen spectrum.
+    public func reset() {
+        writeIndex = 0
+        framesSinceAnalysis = 0
+        lastAnalysisNs = 0
+        pendingCount = 0
+        dsdDecoder?.reset()
+        for i in 0..<inputRing.count { inputRing[i] = 0 }
+        for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }
+        withUnsafeMutablePointer(to: &publishedGeneration) { Atomic.store(0, to: $0) }
+    }
+
+    // MARK: - FFT
+
+    private static func makeHannWindow(_ n: Int) -> [Float] {
+        var values = [Float](repeating: 0, count: n)
+        let divisor = Float(n - 1)
+        for i in 0..<n {
+            values[i] = 0.5 * (1 - cos(2 * Float.pi * Float(i) / divisor))
+        }
+        return values
+    }
+
+    /// In-place iterative radix-2 Cooley-Tukey. `re`/`im` must be length n
+    /// (power of two) and hold the windowed input.
+    private func runFFT() {
+        let n = fftN
+        for i in 0..<n {
+            let j = bitReversed[i]
+            if i < j {
+                re.swapAt(i, j)
+                im.swapAt(i, j)
+            }
+        }
+        var size = 2
+        while size <= n {
+            let half = size / 2
+            let step = n / size
+            var start = 0
+            while start < n {
+                var k = 0
+                var i = start
+                while i < start + half {
+                    let aRe = re[i]
+                    let aIm = im[i]
+                    let bRe = re[i + half] * twiddleRe[k] - im[i + half] * twiddleIm[k]
+                    let bIm = re[i + half] * twiddleIm[k] + im[i + half] * twiddleRe[k]
+                    re[i] = aRe + bRe
+                    im[i] = aIm + bIm
+                    re[i + half] = aRe - bRe
+                    im[i + half] = aIm - bIm
+                    i += 1
+                    k += step
+                }
+                start += size
+            }
+            size <<= 1
+        }
+    }
+}

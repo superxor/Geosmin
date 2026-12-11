@@ -16,7 +16,10 @@ struct HomeSidebarView: View {
 
     private var fixedItemCount: Int {
         guard libraryManager.hasLocalMusic else { return internetRadioEnabled ? 1 : 0 }
-        return internetRadioEnabled ? HomeSidebarItem.HomeItemType.allCases.count : 2
+        // Leading fixed rows only. Statistics is a *trailing* fixed row appended after
+        // the pins, so it must not widen this count or the first pin would stop being
+        // draggable.
+        return 2 + (internetRadioEnabled ? 1 : 0)
     }
 
     var body: some View {
@@ -155,7 +158,11 @@ struct HomeSidebarView: View {
             return HomeSidebarItem(pinnedItem: pinnedItem, trackCount: cachedCount, playlist: playlist)
         }
         items.append(contentsOf: pinnedSidebarItems)
-        
+        // Statistics is a fixed row that trails the pins, so it sits below the
+        // last pinned playlist (e.g. "Top 25 songs played") and never joins the
+        // reorderable region.
+        items.append(HomeSidebarItem(type: .statistics))
+
         allItems = items
         restoreSelection(defaultType: .discover)
         
@@ -259,7 +266,12 @@ struct HomeSidebarView: View {
     // MARK: - Reorder Pinned Items
 
     private func handlePinnedItemsReorder(_ reorderedItems: [HomeSidebarItem]) {
-        let visiblePinned = reorderedItems.dropFirst(fixedItemCount).compactMap { item -> PinnedItem? in
+        // Statistics is a fixed trailing row, not a pin: strip it out, persist the
+        // pin order, then re-append it so a drag can never displace or delete it.
+        let withoutStatistics = reorderedItems.filter { $0.type != .statistics }
+        let statisticsRows = reorderedItems.filter { $0.type == .statistics }
+
+        let visiblePinned = withoutStatistics.dropFirst(fixedItemCount).compactMap { item -> PinnedItem? in
             if case .pinned(let pinnedItem) = item.source {
                 return pinnedItem
             }
@@ -272,7 +284,7 @@ struct HomeSidebarView: View {
             return iterator.next() ?? item
         }
 
-        allItems = reorderedItems
+        allItems = withoutStatistics + statisticsRows
 
         Task {
             await libraryManager.reorderPinnedItems(reorderedPinned)

@@ -6,6 +6,7 @@
 // touches call sites.
 //
 
+import DirectAudio
 import Foundation
 
 // MARK: - Audio Player State
@@ -333,6 +334,27 @@ public class PlaybackEngine: NSObject {
 
     public var currentStreamFormat: StreamFormat? {
         backend.currentStreamFormat
+    }
+
+    /// Direct mode only: render callbacks that padded with silence since the
+    /// current track started. Zero means the decoder kept ahead of the DAC for
+    /// the whole session. Nil in shared mode, where the system mixer absorbs
+    /// scheduler jitter and there is no application-level ring to measure.
+    public var underruns: Int? {
+        (backend as? DirectPlaybackBackend)?.underruns
+    }
+
+    /// Direct mode only: ring-buffer fill in bytes as seen by the last render
+    /// callback. Nil in shared mode.
+    public var bufferedBytes: Int? {
+        (backend as? DirectPlaybackBackend)?.bufferedBytes
+    }
+
+    /// Direct mode only: latest spectrum frame from the render callback's
+    /// read-only tap. Nil in shared mode (the Crescendo engine is a closed
+    /// binary with no accessible output buffer). DoP streams are demodulated.
+    public var spectrum: SpectrumSnapshot? {
+        (backend as? DirectPlaybackBackend)?.spectrum
     }
 
     /// Clears the engine queue; `setQueue` rebuilds it for library playback.
