@@ -41,6 +41,11 @@ struct SignalPathPanelView: View {
                     sectionView(section)
                 }
 
+                // Direct mode only: live ring-buffer fill trace (nil in shared).
+                if playbackManager.audioPlayer.ringCapacity != nil {
+                    RingFillSparkline(playbackManager: playbackManager)
+                }
+
                 if let note = snapshot.transportNote {
                     Text(note)
                         .font(.system(size: 11))

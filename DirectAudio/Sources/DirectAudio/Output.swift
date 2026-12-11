@@ -67,6 +67,10 @@ public final class DirectOutput: @unchecked Sendable {
         withUnsafeMutablePointer(to: &lastBufferedBytesRaw) { Atomic.load($0) }
     }
 
+    /// Total ring capacity in bytes, so the UI can show fill as a percentage.
+    /// Fixed at construction; safe to read from any thread.
+    public var ringCapacity: Int64 { Int64(ring.capacity) }
+
     // MARK: - Spectrum tap
 
     /// Read-only spectrum tap over the samples the render callback hands to the
@@ -80,10 +84,18 @@ public final class DirectOutput: @unchecked Sendable {
         spectrumAnalyzer.snapshot()
     }
 
+    /// DoP marker integrity from the render callback's read-only tap: words
+    /// checked and marker violations counted since the last reset. Nil in PCM
+    /// mode or before any DoP audio flowed. Direct mode only.
+    public var dopMarkerIntegrity: (checked: Int64, violated: Int64)? {
+        spectrumAnalyzer.dopMarkerIntegrity()
+    }
+
     /// Clears both counters. Called when a new playback session starts.
     public func resetIntegrityCounters() {
         withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.store(0, to: $0) }
         withUnsafeMutablePointer(to: &lastBufferedBytesRaw) { Atomic.store(0, to: $0) }
+        spectrumAnalyzer.resetMarkerCounters()
     }
 
     public init() {}

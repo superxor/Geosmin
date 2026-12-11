@@ -354,11 +354,24 @@ public class PlaybackEngine: NSObject {
         (backend as? DirectPlaybackBackend)?.bufferedBytes
     }
 
+    /// Direct mode only: total ring capacity in bytes, for rendering the fill
+    /// as a percentage. Nil in shared mode.
+    public var ringCapacity: Int? {
+        (backend as? DirectPlaybackBackend)?.ringCapacity
+    }
+
     /// Direct mode only: latest spectrum frame from the render callback's
     /// read-only tap. Nil in shared mode (the Crescendo engine is a closed
     /// binary with no accessible output buffer). DoP streams are demodulated.
     public var spectrum: SpectrumSnapshot? {
         (backend as? DirectPlaybackBackend)?.spectrum
+    }
+
+    /// Direct mode only: DoP words checked and marker violations counted since
+    /// the current track started. Nil in PCM mode or shared mode. Zero
+    /// violations is measured proof the bit-perfect path really is.
+    public var dopMarkerIntegrity: (checked: Int, violated: Int)? {
+        (backend as? DirectPlaybackBackend)?.dopMarkerIntegrity
     }
 
     /// Clears the engine queue; `setQueue` rebuilds it for library playback.

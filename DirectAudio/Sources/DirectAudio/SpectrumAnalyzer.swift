@@ -109,6 +109,19 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
     )
     private var publishedGeneration: Int64 = 0
 
+    // MARK: - DoP marker integrity (written by the callback, read by the UI)
+
+    /// DoP words the tap has seen, and how many carried the wrong marker.
+    /// The DAC decodes DSD from the payload and checks markers itself; a
+    /// violation here means the bytes we handed the device were corrupted,
+    /// so "100% markers verified" is proof the bit-perfect path really is.
+    /// Atomic single-word stores; no locks on the audio thread.
+    private var dopWordsCheckedRaw: Int64 = 0
+    private var dopWordsViolatedRaw: Int64 = 0
+    /// Phase counter for the 0x05/0xFA alternation, mirroring the device's
+    /// expectation. The first frame after `configure` is phase 0.
+    private var dopMarkerPhase = 0
+
     public init() {
         let n = SpectrumAnalyzer.fftSize
         var reTable = [Float](repeating: 0, count: n / 2)
@@ -180,6 +193,7 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         writeIndex = 0
         framesSinceAnalysis = 0
         lastAnalysisNs = 0
+        dopMarkerPhase = 0
         for i in 0..<inputRing.count { inputRing[i] = 0 }
         for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }
         computeBandBins()
@@ -281,12 +295,33 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
             dsdRightBytes = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: byteCount)
         }
         for frame in 0..<frames {
-            let leftPayload = base[frame * 2] >> unshift
-            let rightPayload = base[frame * 2 + 1] >> unshift
+            let leftWord = base[frame * 2]
+            let rightWord = base[frame * 2 + 1]
+            let leftPayload = leftWord >> unshift
+            let rightPayload = rightWord >> unshift
             dsdLeftBytes[frame * 2] = UInt8((leftPayload >> 8) & 0xFF)
             dsdLeftBytes[frame * 2 + 1] = UInt8(leftPayload & 0xFF)
             dsdRightBytes[frame * 2] = UInt8((rightPayload >> 8) & 0xFF)
             dsdRightBytes[frame * 2 + 1] = UInt8(rightPayload & 0xFF)
+
+            // Marker integrity: both channels must carry the phase's marker
+            // byte (0x05 on even frames, 0xFA on odd). `renderDoP` writes
+            // (marker << 16 | payload) << unshift, which places the marker at
+            // bits 24-31. Validate exactly that byte - the payload below it is
+            // data-dependent (music), so it must not be part of the compare.
+            let expectedMarker: UInt32 = (dopMarkerPhase & 1) == 0 ? 0x05 : 0xFA
+            dopMarkerPhase = (dopMarkerPhase &+ 1) & 0x7FFF_FFFF
+            var bad: Int64 = 0
+            if (leftWord >> 24) != expectedMarker { bad += 1 }
+            if (rightWord >> 24) != expectedMarker { bad += 1 }
+            withUnsafeMutablePointer(to: &dopWordsCheckedRaw) { p in
+                Atomic.store(Atomic.load(p) + 2, to: p)
+            }
+            if bad > 0 {
+                withUnsafeMutablePointer(to: &dopWordsViolatedRaw) { p in
+                    Atomic.store(Atomic.load(p) + bad, to: p)
+                }
+            }
         }
 
         // Append to the pending buffer, keeping it aligned to whole
@@ -458,6 +493,25 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         )
     }
 
+    /// DoP words checked and marker violations counted since the last reset.
+    /// `(nil, nil)` in PCM mode or before any DoP audio flowed.
+    public func dopMarkerIntegrity() -> (checked: Int64, violated: Int64)? {        guard isDoP else { return nil }
+        var checked: Int64 = 0
+        var violated: Int64 = 0
+        withUnsafeMutablePointer(to: &dopWordsCheckedRaw) { checked = Atomic.load($0) }
+        withUnsafeMutablePointer(to: &dopWordsViolatedRaw) { violated = Atomic.load($0) }
+        guard checked > 0 else { return nil }
+        return (checked, violated)
+    }
+
+    /// Clears the marker-integrity counters. Called from `reset` and from the
+    /// output's per-track `resetIntegrityCounters`, so the readout always
+    /// covers the current track.
+    func resetMarkerCounters() {
+        withUnsafeMutablePointer(to: &dopWordsCheckedRaw) { Atomic.store(0, to: $0) }
+        withUnsafeMutablePointer(to: &dopWordsViolatedRaw) { Atomic.store(0, to: $0) }
+    }
+
     /// Clears all state. Called when playback stops so a closed analyzer
     /// window doesn't keep showing a frozen spectrum.
     public func reset() {
@@ -465,6 +519,8 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         framesSinceAnalysis = 0
         lastAnalysisNs = 0
         pendingCount = 0
+        dopMarkerPhase = 0
+        resetMarkerCounters()
         dsdDecoder?.reset()
         for i in 0..<inputRing.count { inputRing[i] = 0 }
         for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }

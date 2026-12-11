@@ -234,6 +234,22 @@ enum SignalPathReporter {
         if let buffered = manager.audioPlayer.bufferedBytes {
             rows.append(.init(label: "Buffered", value: "\(buffered / 1024) KB", dimmed: true))
         }
+        // DoP marker integrity: the tap verifies the 0x05/0xFA cadence on every
+        // word it hands the DAC. Zero violations is measured proof of the
+        // bit-perfect claim; any violation means corrupted DoP bytes.
+        if let markers = manager.audioPlayer.dopMarkerIntegrity {
+            let verified: String
+            if markers.violated == 0 {
+                verified = "100% - \(markers.checked / 2) frames verified"
+            } else {
+                verified = "\(markers.violated) of \(markers.checked) words bad"
+            }
+            rows.append(.init(
+                label: "DoP markers",
+                value: verified,
+                dimmed: markers.violated == 0
+            ))
+        }
     }
 
     /// Direct mode uses the chosen device, falling back to the system default;

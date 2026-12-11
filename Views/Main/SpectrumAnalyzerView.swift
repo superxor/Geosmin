@@ -19,7 +19,22 @@ struct SpectrumAnalyzerView: View {
     @AppStorage("directOutputEnabled")
     private var directOutputEnabled = false
 
+    /// Bars vs. the scrolling spectrogram waterfall.
+    private enum Mode: String, CaseIterable {
+        case bars = "Bars"
+        case waterfall = "Waterfall"
+    }
+    @AppStorage("spectrumViewMode") private var mode: Mode = .bars
+
     @State private var snapshot: SpectrumSnapshot?
+    /// Waterfall columns, oldest first; each column is one frame's band
+    /// magnitudes. Capped at `maxColumns` so the window spans ~8 s at 30 Hz.
+    @State private var columns: [[Float]] = []
+
+    private static let maxColumns = 240
+    /// Colour buckets for the waterfall heat map; cells are grouped per bucket
+    /// so a redraw is ~128 fills instead of one per cell.
+    private static let colorBuckets = 128
 
     private let timer = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
@@ -53,6 +68,13 @@ struct SpectrumAnalyzerView: View {
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundColor(.white.opacity(0.45))
             }
+            Picker("View", selection: $mode) {
+                ForEach(Mode.allCases, id: \.self) { m in
+                    Text(m.rawValue).tag(m)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 170)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
@@ -62,9 +84,14 @@ struct SpectrumAnalyzerView: View {
 
     private var canvas: some View {
         Canvas { context, size in
-            guard let snapshot else { return }
-            drawGrid(context: context, size: size, snapshot: snapshot)
-            drawBars(context: context, size: size, snapshot: snapshot)
+            switch mode {
+            case .bars:
+                guard let snapshot else { return }
+                drawGrid(context: context, size: size, snapshot: snapshot)
+                drawBars(context: context, size: size, snapshot: snapshot)
+            case .waterfall:
+                drawWaterfall(context: context, size: size)
+            }
         }
         .overlay {
             if snapshot == nil {
@@ -131,6 +158,82 @@ struct SpectrumAnalyzerView: View {
         }
     }
 
+    // MARK: - Waterfall
+
+    /// Heat-map colours from silence (near-black blue) to 0 dBFS (white),
+    /// matching the bars' cyan/blue palette.
+    private static let heatLut: [Color] = (0..<colorBuckets).map { i in
+        let t = CGFloat(i) / CGFloat(colorBuckets - 1)
+        // Piecewise: deep navy -> blue -> cyan -> white.
+        let r: CGFloat
+        let g: CGFloat
+        let b: CGFloat
+        switch t {
+        case ..<0.33:
+            let k = t / 0.33
+            r = 0.03 + 0.02 * k; g = 0.04 + 0.16 * k; b = 0.10 + 0.45 * k
+        case ..<0.66:
+            let k = (t - 0.33) / 0.33
+            r = 0.05 + 0.15 * k; g = 0.20 + 0.55 * k; b = 0.55 + 0.40 * k
+        default:
+            let k = (t - 0.66) / 0.34
+            r = 0.20 + 0.75 * k; g = 0.75 + 0.23 * k; b = 0.95 + 0.05 * k
+        }
+        return Color(red: r, green: g, blue: b)
+    }
+
+    /// Scrolling spectrogram: time runs left -> right, frequency is log-spaced
+    /// bottom -> top, brightness is the band magnitude. Cells are grouped into
+    /// the 128 colour buckets so a frame costs ~128 fills, not one per cell.
+    private func drawWaterfall(context: GraphicsContext, size: CGSize) {
+        guard !columns.isEmpty, let snapshot else { return }
+        let bands = max(snapshot.bandCount, 1)
+        let colWidth = size.width / CGFloat(Self.maxColumns)
+        let cellHeight = size.height / CGFloat(bands)
+
+        // Bucket paths, reused across the frame.
+        var buckets = [Path](repeating: Path(), count: Self.colorBuckets)
+        // Left-pad so new columns enter at the right edge.
+        let leftOffset = size.width - CGFloat(columns.count) * colWidth
+
+        for (columnIndex, column) in columns.enumerated() {
+            let x = leftOffset + CGFloat(columnIndex) * colWidth
+            for band in 0..<bands {
+                let magnitude = band < column.count ? Double(column[band]) : 0
+                if magnitude < 0.02 { continue } // silence stays background
+                let bucket = min(Int(magnitude * Double(Self.colorBuckets - 1)), Self.colorBuckets - 1)
+                // Band 0 (lowest) sits at the bottom.
+                let y = size.height - CGFloat(band + 1) * cellHeight
+                buckets[bucket].addRect(CGRect(x: x, y: y, width: colWidth + 0.5, height: cellHeight + 0.5))
+            }
+        }
+        for (bucket, path) in buckets.enumerated() {
+            guard !path.isEmpty else { continue }
+            context.fill(path, with: .color(Self.heatLut[bucket]))
+        }
+
+        // Frequency guide lines, same anchors as the bar view.
+        let logSpan = log(snapshot.maxFrequency / snapshot.minFrequency)
+        if logSpan > 0 {
+            for frequency in Self.gridFrequencies where frequency <= snapshot.maxFrequency {
+                let fraction = log(frequency / snapshot.minFrequency) / logSpan
+                let y = size.height - CGFloat(fraction) * size.height
+                var line = Path()
+                line.move(to: CGPoint(x: 0, y: y))
+                line.addLine(to: CGPoint(x: size.width, y: y))
+                context.stroke(line, with: .color(.white.opacity(0.10)), lineWidth: 1)
+                let label = frequency >= 1_000 ? "\(Int(frequency / 1_000))k" : "\(Int(frequency))"
+                context.draw(
+                    Text(label)
+                        .font(.system(size: 9).monospacedDigit())
+                        .foregroundColor(.white.opacity(0.5)),
+                    at: CGPoint(x: 4, y: y - 3),
+                    anchor: .bottomLeading
+                )
+            }
+        }
+    }
+
     // MARK: - Empty states
 
     @ViewBuilder private var emptyState: some View {
@@ -161,7 +264,18 @@ struct SpectrumAnalyzerView: View {
     // MARK: - Polling
 
     private func poll() {
-        snapshot = playbackManager.audioPlayer.spectrum
+        let next = playbackManager.audioPlayer.spectrum
+        snapshot = next
+        guard mode == .waterfall else { return }
+        guard let next else {
+            // Stopped: drop the history so a restart starts clean.
+            if !columns.isEmpty { columns = [] }
+            return
+        }
+        columns.append(next.magnitudes)
+        if columns.count > Self.maxColumns {
+            columns.removeFirst(columns.count - Self.maxColumns)
+        }
     }
 
     private static func rateLabel(_ snapshot: SpectrumSnapshot) -> String {

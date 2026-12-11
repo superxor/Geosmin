@@ -80,9 +80,18 @@ final class DirectPlaybackBackend: PlaybackBackend {
     var underruns: Int { Int(output.underruns) }
     /// Ring-buffer fill in bytes as seen by the last render callback.
     var bufferedBytes: Int { Int(output.bufferedBytes) }
+    /// Total ring capacity in bytes; lets the UI render fill as a percentage.
+    var ringCapacity: Int { Int(output.ringCapacity) }
     /// Latest spectrum frame from the render callback's read-only tap; nil
     /// when stopped. DoP streams are demodulated to the underlying DSD audio.
     var spectrum: SpectrumSnapshot? { output.spectrum }
+    /// DoP words checked and marker violations since the current track
+    /// started; nil in PCM mode. Zero violations proves the bytes handed to
+    /// the DAC carried the exact 0x05/0xFA marker cadence DoP requires.
+    var dopMarkerIntegrity: (checked: Int, violated: Int)? {
+        guard let m = output.dopMarkerIntegrity else { return nil }
+        return (Int(m.checked), Int(m.violated))
+    }
     var currentEntryId: AudioEntryId? {
         queueLock.lock()
         defer { queueLock.unlock() }
