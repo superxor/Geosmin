@@ -24,9 +24,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Select Xcode
         run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+
+      - name: Fetch tags
+        run: git fetch --tags --force origin
 
       - name: Create Secrets placeholder
         run: |
@@ -47,6 +52,15 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          # Previous release tag (the newest one below this version), so the
+          # notes always describe what actually changed since the last release.
+          prev=$(git tag --sort=-v:refname | grep -A1 -xF "v$version" | tail -1)
+          if [ -n "$prev" ]; then
+            range="$prev..v$version"
+          else
+            range="v$version"
+          fi
+          git log --no-merges --pretty=format:'- %s' "$range" > changelog.txt
 
       - name: Build unsigned DMG
         run: ./Scripts/build-installer.sh --unsigned --version "${{ steps.version.outputs.version }}"
@@ -61,15 +75,19 @@ jobs:
           dmg=$(echo build/*.dmg)
           shafile=$(echo build/*.sha256)
           notes=$(mktemp)
-          printf '%s\n' \
-            'Unsigned disk image. Gatekeeper blocks the first open.' \
-            '' \
-            '1. Open the DMG.' \
-            '2. Drag Geosmin to Applications.' \
-            '3. Right-click Geosmin and choose Open.' \
-            > "$notes"
+          {
+            cat changelog.txt
+            printf '\n\n'
+            printf '%s\n' \
+              'Unsigned disk image. Gatekeeper blocks the first open.' \
+              '' \
+              '1. Open the DMG.' \
+              '2. Drag Geosmin to Applications.' \
+              '3. Right-click Geosmin and choose Open.'
+          } > "$notes"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$dmg" "$shafile" --clobber
+            gh release edit "$TAG" --notes-file "$notes"
           else
             gh release create "$TAG" "$dmg" "$shafile" \
               --title "Geosmin $VERSION" \
