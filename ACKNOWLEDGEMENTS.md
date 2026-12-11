@@ -1,6 +1,6 @@
 # License & Acknowledgements
 
-Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by Kushal Pandya. Geosmin's own source code — including the `DirectAudio` playback engine and the ScarletBook SACD ISO / DST decoder (`CSACD`) — is licensed under the [MIT License](./LICENSE) (Copyright (c) 2025–2026 Kushal Pandya; Copyright (c) 2026 superxor).
+Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by Kushal Pandya. New code in this repository is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE); portions derived from Petrichor remain under its original MIT license (Copyright (c) 2025–2026 Kushal Pandya; Copyright (c) 2026 superxor), reproduced in [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md).
 
 The app also relies on open source software and third-party services. This document contains the required notices and license information for those components.
 
@@ -8,7 +8,7 @@ The app also relies on open source software and third-party services. This docum
 
 | Component | License | Notes |
 | --- | --- | --- |
-| **Geosmin** (fork of Petrichor) | MIT | App source, `DirectAudio`, and `CSACD` |
+| **Geosmin** (fork of Petrichor) | PolyForm Noncommercial 1.0.0; MIT for Petrichor-derived portions | App source, `DirectAudio`, and `CSACD` |
 | **CrescendoKit** (Crescendo) | Proprietary | Normal-mode playback engine + metadata reader (binary xcframeworks) |
 | &nbsp;&nbsp;↳ FFmpeg (via CFFmpeg) | LGPL-2.1-or-later | Dynamically linked through CrescendoKit |
 | &nbsp;&nbsp;↳ TagLib | MPL-1.1 | Statically embedded in `Crescendo.xcframework` |
@@ -29,7 +29,7 @@ Geosmin's normal-mode playback engine and scan-time metadata reader are provided
 - **License**: Proprietary (binary distribution; see the CrescendoKit EULA)
 - **Copyright**: Copyright (c) Kushal Pandya
 
-CrescendoKit ships two open source components on different terms. Neither extends to Geosmin's MIT-licensed source code, since Geosmin links both xcframeworks dynamically and compiles neither into its own binary.
+CrescendoKit ships two open source components on different terms. Neither extends to Geosmin's own source code, since Geosmin links both xcframeworks dynamically and compiles neither into its own binary.
 
 #### FFmpeg (via CFFmpeg)
 

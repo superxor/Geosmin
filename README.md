@@ -10,7 +10,7 @@
 <br/><br/>
 
 <div align="center">
-<a href="https://github.com/superxor/Geosmin/blob/main/LICENSE"><img alt="GitHub License" src="https://img.shields.io/github/license/superxor/Geosmin?label=License&style=flat-square&color=ffa726"></a>
+<a href="https://github.com/superxor/Geosmin/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-ffa726?style=flat-square"></a>
 <a href="https://github.com/superxor/Geosmin/"><img src="https://img.shields.io/badge/platform-macOS-blue.svg?label=Platform&style=flat-square&logo=apple" alt="Platform"/></a>
 <a href="https://github.com/kushalpandya/Petrichor"><img alt="Forked from Petrichor" src="https://img.shields.io/badge/fork-Petrichor-9e9e9e?style=flat-square"></a>
 
@@ -131,12 +131,12 @@ Unlike upstream Petrichor, Geosmin isn't sandboxed because Direct mode needs exc
 
 ## License & credits
 
-Geosmin is a fork of [Petrichor](https://github.com/kushalpandya/Petrichor) by Kushal Pandya, under the [MIT License](LICENSE) (Kushal Pandya 2025–2026; superxor 2026).
+New contributions in this repository are licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE); portions derived from [Petrichor](https://github.com/kushalpandya/Petrichor) remain under its original MIT license (Copyright (c) 2025–2026 Kushal Pandya; Copyright (c) 2026 superxor), reproduced in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Releases published before the relicense (up to v1.7.9) remain available under MIT for anyone who already obtained them.
 
-- `DirectAudio/` is MIT, written for Geosmin, including the SACD ISO parser and DST decoder (`CSACD`), with [libwavpack](https://github.com/dbry/WavPack) 5.9.0 (BSD-3-Clause) vendored under `CWavPack`.
+- `DirectAudio/` was written for Geosmin, including the SACD ISO parser and DST decoder (`CSACD`), with [libwavpack](https://github.com/dbry/WavPack) 5.9.0 (BSD-3-Clause) vendored under `CWavPack`.
 - [CrescendoKit](https://github.com/kushalpandya/CrescendoKit) (proprietary binary) dynamically links FFmpeg (LGPL-2.1-or-later) and embeds TagLib (MPL-1.1), used for normal-mode playback and metadata.
 - GRDB.swift is MIT.
 
 See [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) for the full list of third-party licenses.
 
-Geosmin is free and 100% open source. There is no analytics collection and no ads.
+Geosmin is free for personal, noncommercial use — the source is public to read, modify, and share under the license above. There is no analytics collection and no ads.
