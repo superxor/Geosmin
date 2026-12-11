@@ -30,6 +30,12 @@ final class DirectPlaybackBackend: PlaybackBackend {
     static let enabledKey = "directOutputEnabled"
     static let deviceKey = "directOutputDeviceName"
 
+    /// Set while the chosen DAC is unplugged mid-playback; cleared once the
+    /// device comes back and playback resumes, or the user starts over.
+    private var interruptedEntryIndex: Int?
+    private var interruptedPosition: TimeInterval = 0
+    private var deviceObserver: NSObjectProtocol?
+
     init() {
         FFmpegDirectSource.register()
         DirectOutput.restoreIfNeeded()
@@ -43,6 +49,19 @@ final class DirectPlaybackBackend: PlaybackBackend {
         }
         output.onFinished = { [weak self] in
             self?.noteFinished()
+        }
+        deviceObserver = NotificationCenter.default.addObserver(
+            forName: .directDevicesChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            self?.handleDeviceChange(note)
+        }
+    }
+
+    deinit {
+        if let deviceObserver {
+            NotificationCenter.default.removeObserver(deviceObserver)
         }
     }
 
@@ -179,6 +198,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
     }
 
     func playQueueEntry(at index: Int, startPaused: Bool) {
+        interruptedEntryIndex = nil
         queueLock.lock()
         guard entries.indices.contains(index) else {
             queueLock.unlock()
@@ -213,6 +233,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
     }
 
     func stop() {
+        interruptedEntryIndex = nil
         output.onFinished = nil
         output.stop()
         output.onFinished = { [weak self] in self?.noteFinished() }
@@ -350,6 +371,50 @@ final class DirectPlaybackBackend: PlaybackBackend {
             output.stop()
             setState(.stopped)
         }
+    }
+
+    /// Reacts to output hardware connecting or disconnecting (posted on the
+    /// main queue by DACWatcher). When the DAC direct output is hogging goes
+    /// away mid-playback, stop cleanly instead of leaking silence: restore the
+    /// system default output, release the hog, tell the user, and remember the
+    /// position so playback can resume when the same device comes back.
+    private func handleDeviceChange(_ note: Notification) {
+        let added = note.userInfo?[DACWatcher.addedKey] as? [String] ?? []
+        let removed = note.userInfo?[DACWatcher.removedKey] as? [String] ?? []
+        let chosen = deviceName ?? ""
+        guard !chosen.isEmpty else { return }
+
+        if removed.contains(chosen), playbackState == .playing || playbackState == .paused {
+            queueLock.lock()
+            interruptedEntryIndex = index
+            queueLock.unlock()
+            interruptedPosition = output.progress
+            output.stop()
+            Logger.warning("Direct-output device \(chosen) disconnected mid-playback")
+            PlaybackStatusBanner.announce(
+                String(localized: "\(chosen) disconnected - playback stopped. Plug it back in to resume.")
+            )
+            fail(.deviceDisconnected(chosen), entryId: currentEntryId)
+            return
+        }
+
+        guard let savedIndex = interruptedEntryIndex, added.contains(chosen) else { return }
+        queueLock.lock()
+        let resumable = entries.indices.contains(savedIndex)
+        queueLock.unlock()
+        guard resumable else {
+            interruptedEntryIndex = nil
+            return
+        }
+
+        Logger.info("Direct-output device \(chosen) returned; resuming playback")
+        playCurrent(paused: false)
+        let position = interruptedPosition
+        interruptedEntryIndex = nil
+        if position > 1 { output.seek(to: position) }
+        PlaybackStatusBanner.announceTransient(
+            String(localized: "\(chosen) reconnected - resuming playback")
+        )
     }
 
     private func fail(_ error: AudioPlayerError, entryId: AudioEntryId?) {

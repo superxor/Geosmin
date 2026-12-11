@@ -1,3 +1,4 @@
+import Combine
 import DirectAudio
 import SwiftUI
 
@@ -145,6 +146,11 @@ struct GeneralTabView: View {
             replayGainEnabled = playbackManager.isReplayGainEnabled()
             replayGainMode = playbackManager.selectedReplayGainMode
             replayGainPreamp = playbackManager.getReplayGainPreamp()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .directDevicesChanged)) { _ in
+            // Keep the picker live: a DAC plugged in or pulled mid-session
+            // should show up without reopening Settings.
+            outputDevices = DirectOutput.outputDeviceNames()
         }
     }
 

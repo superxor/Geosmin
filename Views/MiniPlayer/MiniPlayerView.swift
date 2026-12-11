@@ -81,6 +81,7 @@ struct MiniPlayerView: View {
     @State private var miniWindow: NSWindow?
     @State private var gradientColors: [Color] = []
     @State private var showingClearConfirmation = false
+    @State private var showSignalPanel = false
     @State private var dragStartOrigin: CGPoint?
     @State private var dragStartMouse: CGPoint?
 
@@ -331,6 +332,20 @@ struct MiniPlayerView: View {
         VStack {
             Spacer()
             VStack(spacing: 10) {
+                // Bit-perfect / transport badge, mirroring the main player's
+                // signal badge. Tapping it opens the signal-path panel; it is
+                // only shown when there is something to report (direct output).
+                if let signalText = playbackManager.signalPath {
+                    Button(action: { showSignalPanel = true }) {
+                        FormatBadge(text: signalText)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show signal path")
+                    .popover(isPresented: $showSignalPanel, arrowEdge: .top) {
+                        SignalPathPanelView(playbackManager: playbackManager)
+                    }
+                }
+
                 VStack(spacing: 2) {
                     Text(playbackManager.nowPlayingSource?.title ?? String(localized: "Not Playing"))
                         .font(.system(size: 13, weight: .bold))

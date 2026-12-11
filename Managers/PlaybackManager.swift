@@ -87,6 +87,10 @@ class PlaybackManager: NSObject, ObservableObject {
     /// "Direct" or "DoP 705.6 kHz".
     @Published var signalPath: String?
 
+    /// Transient device status for direct output (e.g. "DX5 II disconnected").
+    /// Shown as a line in the player; cleared when playback resumes or stops.
+    @Published var directStatus: String?
+
     static let stationPlayThreshold: TimeInterval = 180
     /// The engine reports no error for a host that connects but never sends audio, so without this CONNECTING animates forever.
     static let streamConnectTimeout: TimeInterval = 20
@@ -279,6 +283,9 @@ class PlaybackManager: NSObject, ObservableObject {
             return
         }
 
+        // A deliberate play/pause supersedes any lingering device-status line.
+        directStatus = nil
+
         if currentStation != nil {
             toggleStationPlayback()
             return
@@ -309,6 +316,7 @@ class PlaybackManager: NSObject, ObservableObject {
     }
     
     func stop() {
+        directStatus = nil
         haltPlayback()
         restoredPosition = 0
     }
@@ -340,6 +348,7 @@ class PlaybackManager: NSObject, ObservableObject {
         isPlaying = false
         pendingPlayOnRestore = false
         signalPath = nil
+        directStatus = nil
     }
 
     /// Switches the whole playback session between the system engine and the
@@ -351,6 +360,17 @@ class PlaybackManager: NSObject, ObservableObject {
         if !enabled {
             restoreAudioEffectsSettings()
         }
+    }
+
+    /// Keeps the signal-path badge in step with the engine. A gapless splice
+    /// in direct mode can change the format without a fresh track-start event
+    /// reaching here, so the progress timer re-checks once a second; the
+    /// notification lets the menubar icon refresh without a full UI pass.
+    func refreshSignalPath() {
+        let current = audioPlayer.signalDescription
+        guard current != signalPath else { return }
+        signalPath = current
+        NotificationCenter.default.post(name: NSNotification.Name("DirectStatusChanged"), object: nil)
     }
     
     func seekTo(time: Double) {
@@ -612,6 +632,7 @@ class PlaybackManager: NSObject, ObservableObject {
             guard let self = self, self.audioPlayer.state == .playing else { return }
             let sampled = self.audioPlayer.currentPlaybackProgress
             if self.playbackWindowsVisible { self.currentTime = sampled }
+            self.refreshSignalPath()
 
             // A stream has no stored duration to reload against, so the freeze watchdog can't apply.
             if self.currentStation != nil {
@@ -837,7 +858,7 @@ extension PlaybackManager: AudioPlayerDelegate {
                 Logger.warning("Started an entry the mirror cannot name: \(entryId.id)")
             }
             self.currentTime = self.audioPlayer.currentPlaybackProgress
-            self.signalPath = self.audioPlayer.signalDescription
+            self.refreshSignalPath()
             Logger.info("Track started playing: \(entryId.id)")
         }
     }

@@ -37,6 +37,7 @@ public enum AudioPlayerError: Error {
     case invalidState
     case restrictedStreamDestination
     case directModeRequired(String)
+    case deviceDisconnected(String)
 
     var localizedDescription: String {
         switch self {
@@ -54,6 +55,8 @@ public enum AudioPlayerError: Error {
             return "The stream points to a local or restricted network address"
         case .directModeRequired(let message):
             return message
+        case .deviceDisconnected(let device):
+            return "\(device) disconnected"
         }
     }
 }

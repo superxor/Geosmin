@@ -18,6 +18,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Register UserDefaults with default settings
         AppDelegate.registerUserDefaultsDefaults()
+
+        // Banner permission for direct-output device events (DAC unplugged /
+        // reconnected). Asked once per launch; the in-player status line shows
+        // regardless of the answer.
+        PlaybackStatusBanner.requestPermissionIfNeeded()
         
         // Apply color mode very early, before any windows are shown. Compared
         // case-insensitively so registered defaults or any legacy values match.

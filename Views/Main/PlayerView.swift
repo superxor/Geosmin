@@ -193,7 +193,8 @@ struct PlayerView: View {
                 playlistManager: playlistManager,
                 playbackManager: playbackManager,
                 showTechnicalInfo: showTrackTechnicalInfo,
-                signalText: playbackManager.signalPath
+                signalText: playbackManager.signalPath,
+                directStatusText: playbackManager.directStatus
             )
             .equatable()
         }
@@ -562,6 +563,7 @@ struct PlayerTrackDetailsView: View, Equatable {
     let playbackManager: PlaybackManager
     let showTechnicalInfo: Bool
     var signalText: String? = nil
+    var directStatusText: String? = nil
 
     @State private var showSignalPanel = false
 
@@ -569,7 +571,8 @@ struct PlayerTrackDetailsView: View, Equatable {
         lhs.track?.id == rhs.track?.id &&
         lhs.track?.isFavorite == rhs.track?.isFavorite &&
         lhs.showTechnicalInfo == rhs.showTechnicalInfo &&
-        lhs.signalText == rhs.signalText
+        lhs.signalText == rhs.signalText &&
+        lhs.directStatusText == rhs.directStatusText
     }
 
     // When the format badges are hidden, the remaining three rows grow slightly
@@ -631,6 +634,25 @@ struct PlayerTrackDetailsView: View, Equatable {
 
             if showTechnicalInfo {
                 formatBadgeRow
+            }
+
+            // Persistent direct-output device status (DAC unplugged, awaiting
+            // reconnection). Sits under the badges so it never shifts the
+            // track layout; cleared by PlaybackManager when playback resumes.
+            if let directStatusText {
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(.orange)
+                    Text(directStatusText)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.orange)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(height: 15)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(directStatusText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

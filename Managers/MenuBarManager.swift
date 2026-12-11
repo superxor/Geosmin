@@ -34,6 +34,14 @@ class MenuBarManager: NSObject {
             object: nil
         )
 
+        // Observe signal-path changes (direct output format, DAC reconnects)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(updateMenuBarIcon),
+            name: NSNotification.Name("DirectStatusChanged"),
+            object: nil
+        )
+
         // Defer menubar setup until app is fully launched
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             if UserDefaults.standard.bool(forKey: "closeToMenubar") {
@@ -87,11 +95,58 @@ class MenuBarManager: NSObject {
         if let image = NSImage(systemSymbolName: iconName, accessibilityDescription: "Geosmin") {
             image.size = NSSize(width: 18, height: 18)
             image.isTemplate = true
-            button.image = image
+
+            // While direct output is playing, append a live format badge
+            // (e.g. "DSD" or "192k") so the DAC state is visible at a glance.
+            if let badge = directBadgeText() {
+                button.image = statusImage(base: image, badge: badge)
+            } else {
+                button.image = image
+            }
         }
 
         // Also update the menu when playback state changes
         updateMenu()
+    }
+
+    /// Short live format label for the menubar badge, or nil when direct
+    /// output is not actively playing. The signal-path popover carries the
+    /// full detail; this is the at-a-glance version.
+    private func directBadgeText() -> String? {
+        guard playbackManager.audioPlayer.usesDirectOutput,
+              playbackManager.isPlaying,
+              let format = playbackManager.audioPlayer.currentStreamFormat else { return nil }
+        if format.codec?.hasPrefix("DoP") == true { return "DSD" }
+        if format.sampleRate >= 1000 {
+            return String(format: "%.0fk", format.sampleRate / 1000)
+        }
+        return nil
+    }
+
+    /// Composes the play/pause symbol with a small text badge into one
+    /// template image, so the system tints both together.
+    private func statusImage(base: NSImage, badge: String) -> NSImage {
+        let text = NSAttributedString(
+            string: badge,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 9, weight: .bold),
+                .foregroundColor: NSColor.black,
+            ]
+        )
+        let textSize = text.size()
+        let spacing: CGFloat = 3
+        let size = NSSize(
+            width: base.size.width + spacing + ceil(textSize.width),
+            height: max(base.size.height, ceil(textSize.height))
+        )
+
+        let image = NSImage(size: size)
+        image.lockFocus()
+        base.draw(in: NSRect(origin: .zero, size: base.size))
+        text.draw(at: NSPoint(x: base.size.width + spacing, y: (size.height - textSize.height) / 2))
+        image.unlockFocus()
+        image.isTemplate = true
+        return image
     }
 
     private func removeMenuBar() {

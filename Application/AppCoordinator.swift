@@ -31,6 +31,10 @@ class AppCoordinator: ObservableObject {
 
         Self.shared = self
 
+        // Live output-device list, so direct output can stop gracefully when
+        // the DAC goes away and resume when it comes back.
+        DACWatcher.shared.start()
+
         InternetRadioManager.shared.prepareForLaunch(
             stations: libraryManager.databaseManager.loadStationSummaries()
         )
