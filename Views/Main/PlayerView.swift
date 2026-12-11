@@ -72,6 +72,7 @@ struct PlayerView: View {
     @State private var previousVolume: Float = 0.7
     @State private var isDraggingVolume = false
     @State private var displayedVolume: Float = 0.7
+    @State private var showABALoopPopover = false
 
     var body: some View {
         ZStack {
@@ -209,6 +210,7 @@ struct PlayerView: View {
             playPauseButton
             nextButton
             repeatButton
+            abLoopButton
         }
     }
 
@@ -314,6 +316,100 @@ struct PlayerView: View {
         .help(playlistManager.repeatMode.tooltip)
         .opacity(transportDisabled ? ViewDefaults.disabledControlOpacity : 1)
         .disabled(transportDisabled)
+    }
+
+    /// A-B repeat. Armed per track; the loop is cleared whenever the engine
+    /// moves to a different entry, so this only ever loops the current track.
+    private var abLoopButton: some View {
+        Button(action: { showABALoopPopover.toggle() }) {
+            Image(systemName: Icons.abRepeat)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(isABALoopActive ? controlAccent : Color.secondary)
+                .frame(width: 32, height: 32)
+                .activeControlIndicator(isActive: isABALoopActive, color: controlAccent)
+        }
+        .buttonStyle(ControlButtonStyle())
+        .hoverEffect(scale: 1.1)
+        .help(String(localized: "A-B Repeat"))
+        .opacity(transportDisabled || playbackManager.hasStation ? ViewDefaults.disabledControlOpacity : 1)
+        .disabled(transportDisabled || playbackManager.hasStation)
+        .popover(isPresented: $showABALoopPopover, arrowEdge: .top) {
+            abLoopPopover
+        }
+    }
+
+    private var isABALoopActive: Bool {
+        playbackManager.abaPhase == .active
+    }
+
+    @ViewBuilder
+    private var abLoopPopover: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(String(localized: "A-B Repeat"))
+                .font(.system(size: 13, weight: .semibold))
+
+            Text(abLoopStatusText)
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let hint = playbackManager.abaHint {
+                Text(hint)
+                    .font(.system(size: 11))
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            Button(action: { playbackManager.setABALoopPointA() }) {
+                Label(String(localized: "Set A at current position"), systemImage: "a.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+
+            Button(action: { playbackManager.setABALoopPointB() }) {
+                Label(String(localized: "Set B at current position"), systemImage: "b.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .disabled(playbackManager.abaPhase != .aSet)
+            .opacity(playbackManager.abaPhase != .aSet ? 0.5 : 1)
+
+            Button(action: { playbackManager.clearABALoop() }) {
+                Label(String(localized: "Clear loop"), systemImage: "xmark.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .disabled(playbackManager.abaPhase == .off)
+            .opacity(playbackManager.abaPhase == .off ? 0.5 : 1)
+        }
+        .padding(14)
+        .frame(width: 240)
+    }
+
+    private var abLoopStatusText: String {
+        switch playbackManager.abaPhase {
+        case .off:
+            return String(localized: "Mark two points to loop a section.")
+        case .aSet:
+            if let start = playbackManager.abaStart {
+                return String(localized: "A at \(Self.abLoopTime(start)) - now set B.")
+            }
+            return String(localized: "A set - now set B.")
+        case .active:
+            if let start = playbackManager.abaStart, let end = playbackManager.abaEnd {
+                let span = max(0, end - start)
+                return String(localized: "Looping \(Self.abLoopTime(start)) - \(Self.abLoopTime(end)) (\(Int(span)) s).")
+            }
+            return String(localized: "Loop active.")
+        }
+    }
+
+    /// MM:SS for the A-B popover readout.
+    private static func abLoopTime(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     // MARK: - Right Section Components

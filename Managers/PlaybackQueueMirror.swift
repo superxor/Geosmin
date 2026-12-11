@@ -135,6 +135,8 @@ extension PlaybackManager {
     /// Syncs app state to an engine-driven advance - the engine moved to the next
     /// entry on its own. The audio is already playing.
     func handleEngineAdvance(to entryId: AudioEntryId, track: Track) {
+        // The engine moved to a different entry; the loop context is over.
+        clearABALoop()
         restoredUITrack = nil
         currentTrack = track
         currentFullTrack = nil
@@ -169,6 +171,8 @@ extension PlaybackManager {
     /// Seats `track` as the playback subject and fires the per-track side effects.
     /// The single definition of what it means for a track to become current.
     func adoptCurrentEntry(_ entryId: AudioEntryId, track: Track, at position: Double = 0) {
+        // Seating a new track ends any loop context from the previous one.
+        clearABALoop()
         pendingPlayOnRestore = false
         restoredUITrack = nil
         restoredPosition = 0

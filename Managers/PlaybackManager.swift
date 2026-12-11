@@ -91,6 +91,26 @@ class PlaybackManager: NSObject, ObservableObject {
     /// Shown as a line in the player; cleared when playback resumes or stops.
     @Published var directStatus: String?
 
+    // MARK: - A-B Repeat (loop region)
+
+    /// Pure transition/validation rules; the published mirrors below are what
+    /// the UI binds to, synced via `syncABALoop()` after every change.
+    private var abaLoop = ABALoopController()
+    @Published private(set) var abaPhase: ABALoopPhase = .off
+    @Published private(set) var abaStart: Double?
+    @Published private(set) var abaEnd: Double?
+    /// The entry the loop was armed on. The wrap timer refuses to fire once the
+    /// engine has moved to a different entry, so a missed clear can never loop
+    /// the wrong track.
+    private var abaLoopEntryId: AudioEntryId?
+    /// Set right after a wrap, cleared once the engine position is observed back
+    /// inside the region. Stops a lagging position read from re-triggering the
+    /// wrap on consecutive ticks.
+    private var abaAwaitingAdvance = false
+    private var abaLoopTimer: DispatchSourceTimer?
+    /// Last refusal message from `setB`, surfaced by the player as a hint.
+    @Published var abaHint: String?
+
     static let stationPlayThreshold: TimeInterval = 180
     /// The engine reports no error for a host that connects but never sends audio, so without this CONNECTING animates forever.
     static let streamConnectTimeout: TimeInterval = 20
@@ -333,6 +353,8 @@ class PlaybackManager: NSObject, ObservableObject {
 
     /// The shared teardown behind both stop flavors.
     private func haltPlayback() {
+        // A deliberate stop ends the loop context; a later replay starts fresh.
+        clearABALoop()
         // Clearing the source counts as changing it: a restore fetch still in flight must
         // not reinstall its track over a queue the user has just emptied.
         beginSourceGeneration()
@@ -394,6 +416,119 @@ class PlaybackManager: NSObject, ObservableObject {
         )
 
         // The engine re-anchors the Now Playing tile on its own seek.
+    }
+
+    // MARK: - A-B Repeat (loop region)
+
+    /// Arms point A at the live position. Replaces any prior B and starts a
+    /// fresh loop context on the current entry. No-op for radio or no track.
+    func setABALoopPointA() {
+        runOnMain {
+            guard self.currentStation == nil, self.currentEntryId != nil else { return }
+            self.abaLoop.setA(at: self.audioPlayer.currentPlaybackProgress)
+            self.abaLoopEntryId = self.currentEntryId
+            self.abaAwaitingAdvance = false
+            self.abaHint = nil
+            self.syncABALoop()
+            self.updateABALoopTimer()
+        }
+    }
+
+    /// Arms point B at the live position, activating the loop. Sets `abaHint`
+    /// and leaves the loop inactive when B is not meaningfully after A.
+    func setABALoopPointB() {
+        runOnMain {
+            guard self.abaLoop.phase == .aSet else { return }
+            if let reason = self.abaLoop.setB(
+                at: self.audioPlayer.currentPlaybackProgress,
+                duration: self.audioPlayer.duration
+            ) {
+                self.abaHint = reason
+                return
+            }
+            self.abaHint = nil
+            self.syncABALoop()
+            self.updateABALoopTimer()
+        }
+    }
+
+    /// Disarms the loop. Called by the player UI and by every entry-change /
+    /// stop hook so a loop never leaks into unrelated playback.
+    func clearABALoop() {
+        runOnMain {
+            self.abaLoop.clear()
+            self.abaLoopEntryId = nil
+            self.abaAwaitingAdvance = false
+            self.abaHint = nil
+            self.syncABALoop()
+            self.updateABALoopTimer()
+        }
+    }
+
+    /// Copies the pure controller state into the published mirrors the UI binds
+    /// to. Called after every transition so the views refresh.
+    private func syncABALoop() {
+        abaPhase = abaLoop.phase
+        abaStart = abaLoop.start
+        abaEnd = abaLoop.end
+    }
+
+    /// Starts or stops the 50 ms wrap timer to match the loop's active state.
+    /// The timer only runs while a region is armed on the entry still playing.
+    private func updateABALoopTimer() {
+        let shouldRun = abaLoop.phase == .active && currentEntryId != nil
+        if shouldRun {
+            guard abaLoopTimer == nil else { return }
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            timer.schedule(deadline: .now() + 0.05, repeating: 0.05)
+            timer.setEventHandler { [weak self] in self?.handleABALoopTick() }
+            timer.resume()
+            abaLoopTimer = timer
+        } else {
+            abaLoopTimer?.cancel()
+            abaLoopTimer = nil
+        }
+    }
+
+    /// One timer tick: wraps to point A once the position reaches point B.
+    /// Guards on the armed entry and playing state, and uses `abaAwaitingAdvance`
+    /// so a lagging position read can't re-trigger the wrap on back-to-back ticks.
+    private func handleABALoopTick() {
+        guard abaLoop.isActive,
+              let start = abaLoop.start,
+              let end = abaLoop.end,
+              currentEntryId != nil,
+              currentEntryId == abaLoopEntryId,
+              audioPlayer.state == .playing
+        else { return }
+
+        let position = audioPlayer.currentPlaybackProgress
+
+        if abaAwaitingAdvance {
+            // Position has not settled back inside the region yet; hold off.
+            if position < end - ABALoopController.endSafetyMargin {
+                abaAwaitingAdvance = false
+            }
+            return
+        }
+
+        guard position >= end else { return }
+
+        // Wrap: seek straight to A, bypassing seekTo's side effects (no
+        // PlayerDidSeek, no restoredPosition write - that is the launch-restore
+        // position, not the loop).
+        audioPlayer.seek(to: start)
+        currentTime = start
+        abaAwaitingAdvance = true
+        Logger.info("A-B loop wrapped to \(start)s")
+    }
+
+    private func runOnMain(_ block: @escaping () -> Void) {
+        if Thread.isMainThread {
+            block()
+        } else {
+            DispatchQueue.main.async(execute: block)
+        }
     }
 
     func setVolume(_ newVolume: Float) {

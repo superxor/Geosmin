@@ -26,6 +26,7 @@ enum Icons {
     static let shuffleFill = "shuffle"
     static let repeatFill = "repeat"
     static let repeat1Fill = "repeat.1"
+    static let abRepeat = "arrow.left.arrow.right"
     static let volumeIncrease = "speaker.plus.fill"
     static let volumeDecrease = "speaker.minus.fill"
     

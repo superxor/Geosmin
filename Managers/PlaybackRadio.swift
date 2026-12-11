@@ -139,6 +139,9 @@ extension PlaybackManager {
 
         beginSourceGeneration()
 
+        // A stream has no loopable position; drop any armed region.
+        clearABALoop()
+
         // Forget the track session without touching playlistManager.currentQueue.
         currentTrack = nil
         currentFullTrack = nil
