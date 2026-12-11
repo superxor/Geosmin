@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Geosmin — audiophile music player for macOS</title>
-  <meta name="description" content="Offline audiophile music player for macOS, forked from Petrichor, with bit-perfect Direct output to USB DACs, CUE sheets, and stereo SACD ISO support.">
+  <meta name="description" content="Offline audiophile music player for macOS, forked from Petrichor, with bit-perfect Direct output to USB DACs, CUE sheets, stereo SACD ISO support, a spectrum analyzer, and per-track true-DR and R128 loudness measurement.">
   <link rel="icon" href="icon.png">
   <meta name="theme-color" content="#161618">
   <style>
@@ -227,6 +227,8 @@
       </a>
       <nav>
         <a href="#direct">Direct mode</a>
+        <a href="#analyzer">Analyzer</a>
+        <a href="#analysis">DR &amp; loudness</a>
         <a href="#library">Library &amp; formats</a>
         <a href="https://github.com/superxor/Geosmin">GitHub</a>
         <a href="https://github.com/superxor/Geosmin/releases/latest">Releases</a>
@@ -280,10 +282,57 @@
       </figure>
     </section>
 
+    <section id="analyzer">
+      <h2>Spectrum analyzer &amp; level meters</h2>
+      <div class="split">
+        <div>
+          <p class="muted">Window → Spectrum Analyzer (⌥⌘S) opens a real-time spectrum of exactly what the DAC is playing. In Direct mode a read-only tap on the render callback feeds a lock-free FFT — DoP streams are decoded to PCM with the same 256-tap filter the SACD path uses, so what you see matches the DAC's reconstructed output, not a resampled guess. Nothing on the audio thread allocates or takes locks; the UI polls atomics.</p>
+          <p class="muted">A Bars/Waterfall toggle switches to a scrolling spectrogram: log-spaced frequency, heat-mapped magnitude, time flowing left to right. Underneath, a live level strip reports <strong>true peak</strong> (with hold), a <strong>~100 ms RMS</strong> window, and <strong>crest factor</strong> — the numbers mastering engineers actually argue about.</p>
+        </div>
+        <figure>
+          <img class="shot" src="images/FTT.jpg" alt="Geosmin spectrum analyzer showing log-spaced FFT bars of a playing track">
+          <figcaption>The spectrum analyzer in Direct mode, fed by a read-only tap on the render callback.</figcaption>
+        </figure>
+      </div>
+      <figure style="margin-top: 32px;">
+        <img class="shot" src="images/wave.jpg" alt="Geosmin spectrogram waterfall view with heat-mapped frequency over time">
+        <figcaption>The spectrogram waterfall: log-spaced frequency, heat-mapped magnitude, scrolling time.</figcaption>
+      </figure>
+    </section>
+
+    <section id="integrity">
+      <div class="split">
+        <div>
+          <h2>Signal integrity, measured</h2>
+          <p class="muted">"Bit-perfect" is a claim, so Geosmin measures it. The signal-path panel shows <strong>underrun counts</strong> and a 30-second <strong>ring-buffer fill sparkline</strong> — you can watch the decoder stay ahead, dip on a seek, or stall before it becomes an audible dropout.</p>
+          <p class="muted">For DoP streams it goes further: every packed DoP word handed to the DAC is checked for the 0x05/0xFA <strong>marker cadence</strong>, with per-track violation counters. If the stream reaching your DAC isn't the bit-exact DoP the file contains, the counters say so.</p>
+        </div>
+        <figure>
+          <img class="shot" src="images/signalpath.jpg" alt="Geosmin signal-path panel with ring-fill sparkline, underrun counters, and DoP marker integrity">
+          <figcaption>The signal-path panel: ring-fill sparkline, underruns, and DoP marker integrity for the live stream.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="analysis">
+      <div class="split">
+        <div>
+          <h2>True-DR &amp; loudness, per track</h2>
+          <p class="muted">Right-click any track → <strong>Measure Dynamic Range</strong>. One decode pass computes both the official <strong>DR14</strong> value (3-second blocks, second-highest block peak, loudest 20% dropped — the dr14_t.meter algorithm, verified bit-exact against the reference) and <strong>EBU R128 / BS.1770 integrated loudness</strong> in LUFS with the standard absolute and relative gating, cross-checked against FFmpeg's ebur128.</p>
+          <p class="muted">Results appear in the track's Audio Analysis section and persist in your library. Works on PCM and DSD alike — DSF and SACD ISO tracks are decoded through the same DoP stack. Measurement is display-only: nothing here ever touches playback, and Direct mode stays bit-perfect.</p>
+        </div>
+        <figure>
+          <img class="shot" src="images/DR.jpg" alt="Geosmin track detail showing measured dynamic range and loudness values">
+          <figcaption>Measured true-DR and EBU R128 loudness in the track's Audio Analysis section.</figcaption>
+        </figure>
+      </div>
+    </section>
+
     <section id="library">
       <h2>Library &amp; formats</h2>
       <p class="muted">Everything from Petrichor is still there: folder-based library scanning, albums/artists/genres views, drag-and-drop queue, smart playlists, synced lyrics, mini player, 10-band EQ, ReplayGain, and internet radio.</p>
       <p class="muted">Geosmin adds CUE sheet splitting and stereo SACD ISO playback (both raw DSD and DST-compressed). Both work with Direct mode on or off, and ordinary non-SACD <code>.iso</code> files are ignored. DSD512 is not supported over DoP because it would need a 1.4112 MHz PCM stream, above Core Audio's 768 kHz ceiling.</p>
+      <p class="muted">For critical listening there's <strong>A-B repeat</strong>: mark two points on a track and loop the section until cleared — it wraps without an audible gap or marker click in both normal and Direct/DoP mode, DSD included. The home sidebar also keeps a <strong>Top-25 plays</strong> row over your deduplicated library, so the data people can see what actually gets played.</p>
       <figure style="margin-top: 24px;">
         <img class="shot" src="images/discover.jpg" alt="Geosmin Discover view showing featured artists, decades, genres, and recent tracks">
         <figcaption>Discover view and sidebar browsing.</figcaption>
