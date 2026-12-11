@@ -34,6 +34,7 @@ struct GeosminApp: App {
                 .environmentObject(appCoordinator.playbackManager)
                 .environmentObject(appCoordinator.libraryManager)
                 .environmentObject(appCoordinator.playlistManager)
+                .environmentObject(appCoordinator.analysisManager)
                 .onReceive(appCoordinator.playlistManager.$repeatMode) { _ in
                     menuUpdateTrigger = UUID()
                 }

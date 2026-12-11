@@ -655,6 +655,12 @@ extension View {
                     showTrackDetail(track)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .measureTrackAnalysis)) { notification in
+                if let track = notification.userInfo?["track"] as? Track {
+                    showTrackDetail(track)
+                    AppCoordinator.shared?.analysisManager.measure(track: track)
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("OpenSettings"))) { _ in
                 showingSettings.wrappedValue = true
             }

@@ -16,7 +16,7 @@ import Foundation
 /// All state is preallocated; `process` is allocation-free after the first
 /// call that grows the staging buffers, so it is safe on the audio thread.
 /// Only the render callback touches it.
-final class DSDStreamDecoder {
+public final class DSDStreamDecoder {
     /// FIR history window, in DSD bytes (256 taps = 32 bytes).
     private static let filterBytes = 32
     private static let filterTaps = filterBytes * 8
@@ -27,9 +27,9 @@ final class DSDStreamDecoder {
     /// DSD bytes consumed per output PCM frame per channel.
     private let decimationBytes: Int
     /// DSD bytes per output PCM frame per channel, for caller input alignment.
-    var bytesPerOutputFrame: Int { decimationBytes }
+    public var bytesPerOutputFrame: Int { decimationBytes }
     /// Output PCM rate (DSD rate / (decimationBytes * 8)).
-    let outputRate: Double
+    public let outputRate: Double
 
     /// Flat lookup table `[byteIndex * 256 + byteValue]`.
     private let firTable: [Float]
@@ -39,7 +39,7 @@ final class DSDStreamDecoder {
     private var stageLeft: [UInt8] = []
     private var stageRight: [UInt8] = []
 
-    init(dsdRate: Double, targetOutputRate: Double = 88_200) {
+    public init(dsdRate: Double, targetOutputRate: Double = 88_200) {
         self.dsdRate = max(dsdRate, 1)
         // Decimate by a power of two so the output lands at targetOutputRate.
         var decBytes = max(1, Int((self.dsdRate / (targetOutputRate * 8)).rounded()))
@@ -96,7 +96,7 @@ final class DSDStreamDecoder {
     }
 
     /// Resets the filter history to silence. Call on stop/seek.
-    func reset() {
+    public func reset() {
         for i in 0..<DSDStreamDecoder.filterBytes {
             carryLeft[i] = DSDStreamDecoder.silenceByte
             carryRight[i] = DSDStreamDecoder.silenceByte
@@ -109,7 +109,7 @@ final class DSDStreamDecoder {
     /// Mirrors `SACDPCMDecoder.readPCM`: a 32-byte sliding carry keeps the FIR
     /// window continuous across calls, and each output frame sums 256 taps via
     /// the lookup table. Allocation-free once the staging buffers are sized.
-    func process(
+    public func process(
         left: UnsafeMutablePointer<UInt8>,
         right: UnsafeMutablePointer<UInt8>,
         byteCount: Int,

@@ -43,6 +43,14 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
     var codec: String?
     var bitDepth: Int?
     var lossless: Bool?
+
+    // Offline audio analysis (read-only projection, populated from the tracks
+    // table by the analysis manager; deliberately absent from `encode` so
+    // metadata re-saves never clobber measured values).
+    var drValue: Double?
+    var drMeasuredAt: Date?
+    var loudnessLufs: Double?
+    var loudnessMeasuredAt: Date?
     var fileSize: Int64?
     var dateAdded: Date?
     var dateModified: Date?
@@ -137,6 +145,10 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         static let codec = Column("codec")
         static let bitDepth = Column("bit_depth")
         static let lossless = Column("lossless")
+        static let drValue = Column("dr_value")
+        static let drMeasuredAt = Column("dr_measured_at")
+        static let loudnessLufs = Column("loudness_lufs")
+        static let loudnessMeasuredAt = Column("loudness_measured_at")
         static let fileSize = Column("file_size")
         static let dateModified = Column("date_modified")
         static let isDuplicate = Column("is_duplicate")
@@ -193,6 +205,10 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         codec = row[Columns.codec]
         bitDepth = row[Columns.bitDepth]
         lossless = row[Columns.lossless]
+        drValue = row[Columns.drValue]
+        drMeasuredAt = row[Columns.drMeasuredAt]
+        loudnessLufs = row[Columns.loudnessLufs]
+        loudnessMeasuredAt = row[Columns.loudnessMeasuredAt]
         fileSize = row[Columns.fileSize]
         dateModified = row[Columns.dateModified]
         

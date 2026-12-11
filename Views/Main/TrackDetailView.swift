@@ -13,6 +13,7 @@ struct TrackDetailView: View {
     private var useArtworkColors = true
 
     @EnvironmentObject var libraryManager: LibraryManager
+    @EnvironmentObject var analysisManager: TrackAnalysisManager
     @Environment(\.colorScheme)
     var colorScheme
 
@@ -67,6 +68,9 @@ struct TrackDetailView: View {
                                 metadataSection(title: String(localized: "Details"), items: items)
                             }
 
+                            // Offline audio analysis (true-DR / R128 loudness)
+                            audioAnalysisSection(for: fullTrack)
+
                             // Collapsible File Details section
                             FileDetailsSection(fullTrack: fullTrack)
                         }
@@ -108,6 +112,12 @@ struct TrackDetailView: View {
             updateGradientColors()
         }
         .onDisappear { gradientTask?.cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: .trackAnalysisUpdated)) { notification in
+            if let trackId = notification.userInfo?["trackId"] as? Int64,
+               fullTrack?.trackId == trackId {
+                loadFullTrack()
+            }
+        }
     }
 
     private func updateGradientColors() {
@@ -370,6 +380,86 @@ struct TrackDetailView: View {
         }
     }
 
+    // MARK: - Audio Analysis Section
+
+    @ViewBuilder
+    private func audioAnalysisSection(for fullTrack: FullTrack) -> some View {
+        let isScanning = analysisManager.isScanning(trackId: fullTrack.trackId)
+        let isMeasured = fullTrack.drValue != nil || fullTrack.loudnessLufs != nil
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(String(localized: "Audio Analysis"))
+                    .font(.headline)
+
+                Spacer()
+
+                if isScanning {
+                    if let progress = analysisManager.scanProgress {
+                        ProgressView(value: progress)
+                            .frame(width: 100)
+                    } else {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                }
+            }
+
+            VStack(spacing: 8) {
+                analysisRow(
+                    label: String(localized: "Dynamic Range"),
+                    value: fullTrack.drValue.map { String(localized: "DR\(Int($0.rounded()))") },
+                    isScanning: isScanning
+                )
+
+                analysisRow(
+                    label: String(localized: "Loudness"),
+                    value: fullTrack.loudnessLufs.map { String(format: "%.1f LUFS", $0) },
+                    isScanning: isScanning
+                )
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(.thinMaterial)
+            )
+
+            if !isMeasured && !isScanning {
+                Button(action: {
+                    analysisManager.measure(track: track)
+                }) {
+                    Label(String(localized: "Analyze Track"), systemImage: Icons.waveform)
+                        .font(.system(size: 12))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            if let error = analysisManager.lastError,
+               analysisManager.isScanning(trackId: fullTrack.trackId) == false,
+               !isMeasured {
+                Text(error)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private func analysisRow(label: String, value: String?, isScanning: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+                .frame(width: 120, alignment: .trailing)
+
+            Text(value ?? (isScanning ? String(localized: "Measuring…") : String(localized: "Not measured")))
+                .font(.system(size: 13))
+                .foregroundColor(value == nil ? .secondary : .primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+    }
+
     // MARK: - Helper Methods
 
     private func formatDate(_ date: Date) -> String {
@@ -544,8 +634,10 @@ private struct FileDetailsSection: View {
         track.trackNumber = 5
         return track
     }()
+    let library = LibraryManager()
 
-    TrackDetailView(track: sampleTrack) {}
+    return TrackDetailView(track: sampleTrack) {}
         .frame(width: 350, height: 700)
-        .environmentObject(LibraryManager())
+        .environmentObject(library)
+        .environmentObject(TrackAnalysisManager(libraryManager: library))
 }

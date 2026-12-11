@@ -292,8 +292,18 @@ enum DatabaseMigrator {
             Logger.info("v13_add_discover_radio_and_category_pins migration completed")
         }
 
+        migrator.registerMigration("v16_add_audio_analysis") { db in
+            // Per-track offline analysis: official true-DR (dr14) and EBU R128
+            // integrated loudness, measured on request and stored here.
+            try db.addColumnIfNotExists(table: "tracks", column: "dr_value", type: .double)
+            try db.addColumnIfNotExists(table: "tracks", column: "dr_measured_at", type: .datetime)
+            try db.addColumnIfNotExists(table: "tracks", column: "loudness_lufs", type: .double)
+            try db.addColumnIfNotExists(table: "tracks", column: "loudness_measured_at", type: .datetime)
+            Logger.info("v16_add_audio_analysis migration completed")
+        }
+
         // MARK: - Future Migrations
-        // Add new migrations here as: migrator.registerMigration("v14_description") { db in ... }
+        // Add new migrations here as: migrator.registerMigration("v17_description") { db in ... }
 
         return migrator
     }

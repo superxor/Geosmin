@@ -20,6 +20,8 @@ enum TrackContextMenu {
         // Add info item
         items.append(createShowInfoItem(for: track))
         
+        items.append(createMeasureAnalysisItem(for: track))
+        
         items.append(createRevealInFinderItem(for: track))
         
         items.append(.divider)
@@ -173,6 +175,16 @@ enum TrackContextMenu {
         .button(title: String(localized: "Show Info"), icon: Icons.infoCircle) {
             NotificationCenter.default.post(
                 name: NSNotification.Name("ShowTrackInfo"),
+                object: nil,
+                userInfo: ["track": track]
+            )
+        }
+    }
+    
+    private static func createMeasureAnalysisItem(for track: Track) -> ContextMenuItem {
+        .button(title: String(localized: "Measure Dynamic Range"), icon: Icons.waveform) {
+            NotificationCenter.default.post(
+                name: .measureTrackAnalysis,
                 object: nil,
                 userInfo: ["track": track]
             )

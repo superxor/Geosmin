@@ -1,6 +1,34 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Analyze Track" : {
+      "comment" : "Button that starts the offline analysis scan for a track that has never been measured.",
+      "extractionState" : "manual"
+    },
+    "Audio Analysis" : {
+      "comment" : "Section header in the track detail view showing measured dynamic range and loudness.",
+      "extractionState" : "manual"
+    },
+    "Dynamic Range" : {
+      "comment" : "Label for the measured true-DR (DR14) value of a track.",
+      "extractionState" : "manual"
+    },
+    "Measure Dynamic Range" : {
+      "comment" : "Context-menu item that measures one track's dynamic range and loudness offline.",
+      "extractionState" : "manual"
+    },
+    "Measuring…" : {
+      "comment" : "Progress label shown while a track analysis scan is running.",
+      "extractionState" : "manual"
+    },
+    "Not measured" : {
+      "comment" : "Placeholder shown when a track has no stored analysis result yet.",
+      "extractionState" : "manual"
+    },
+    "Track is too short to measure" : {
+      "comment" : "Error shown when a track is shorter than one 3-second analysis block.",
+      "extractionState" : "manual"
+    },
     "" : {
 
     },

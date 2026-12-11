@@ -64,6 +64,13 @@ public enum DirectDecode {
         let count = source.readPCM(buffer, frames: frames)
         return (0..<(count * 2)).map { buffer[$0] }
     }
+
+    /// Open any source the direct-mode stack can decode (PCM, DSD, WavPack,
+    /// SACD ISO, cue slices, registered custom decoders). Used by the offline
+    /// analysis scan; playback itself goes through the audio backend.
+    public static func openSource(_ url: URL) throws -> SampleSource {
+        try AudioSource.open(url)
+    }
 }
 
 public struct DirectFailure: Error, CustomStringConvertible {

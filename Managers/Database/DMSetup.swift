@@ -206,6 +206,12 @@ extension DatabaseManager {
             t.column("codec", .text)
             t.column("bit_depth", .integer)
 
+            // Offline audio analysis (true-DR, EBU R128 loudness)
+            t.column("dr_value", .double)
+            t.column("dr_measured_at", .datetime)
+            t.column("loudness_lufs", .double)
+            t.column("loudness_measured_at", .datetime)
+
             // Sort fields
             t.column("sort_title", .text)
             t.column("sort_artist", .text)
