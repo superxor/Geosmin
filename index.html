@@ -254,6 +254,7 @@
           <h2>Direct mode</h2>
           <p class="muted">Turn on <strong>Direct output to DAC</strong> in Settings → General → Playback and pick your output device. Geosmin locks the DAC in Core Audio hog mode and sends integer PCM or DoP at the file's native sample rate, bypassing macOS mixing, resampling, EQ, crossfade, ReplayGain, and software volume.</p>
           <p class="muted">When playback stops or you turn Direct mode off, the DAC goes back to normal mixable output and macOS restores your previous default device.</p>
+          <p class="muted">Not sure what your DAC can actually do? <strong>Probe DAC rates</strong> (Settings → General → Playback, or the button in the signal-path panel) lists the sample rates the device advertises — hi-res PCM and the DoP carriers behind DSD64/128/256 — without touching playback. <strong>Verify rates</strong> goes further and sets the DAC to each rate in turn to confirm it really locks; Geosmin refuses any file whose rate the DAC doesn't accept, so you never get silent resampling by surprise.</p>
           <table>
             <thead>
               <tr><th></th><th>Normal mode</th><th>Direct mode</th></tr>
@@ -272,6 +273,10 @@
           <figcaption>Hardware-tested on a Topping DX5 II (FLAC, WavPack DXD at 384 kHz, DSD256, DST SACD ISO). Direct PCM goes up to 32-bit / 768 kHz when the file and DAC support it.</figcaption>
         </figure>
       </div>
+      <figure style="margin-top: 32px;">
+        <img class="shot" src="images/dacprobing.jpg" alt="Geosmin DAC capabilities probe listing hi-res PCM and DoP carrier rates with locked checkmarks">
+        <figcaption>The DAC capabilities probe: the read-only list shows rates the device advertises; Verify rates confirms by locking the DAC to each one. DSD arrives over DoP, so its rows are the DoP carrier rates (DSD64 = 176.4 kHz, DSD128 = 352.8 kHz, DSD256 = 705.6 kHz).</figcaption>
+      </figure>
     </section>
 
     <section id="library">
