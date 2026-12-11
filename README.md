@@ -119,6 +119,7 @@ Good file tags help a lot with library grouping and search.
 
 - **SACD ISO**: Verified against the ScarletBook master TOC so regular `.iso` files are ignored. Only the 2-channel stereo area is imported; multichannel areas are skipped.
 - **CUE sheets**: Split into individual tracks from `INDEX` timestamps across single or multi-file images, hiding the raw backing image from your library. Tracks play gaplessly in both normal and Direct mode, including across side breaks.
+- **Gapless in Direct mode**: Same-rate track transitions are spliced into the running stream — the DAC never stops or re-locks at the boundary, so DSD and PCM albums play edge to edge, bit-perfect.
 - **Not supported**: DRM-protected files (`.m4p`, `.aa`, `.aax`), audiobook containers (`.m4b`), tracker modules (`.mod`, `.it`, `.s3m`, `.xm`), RealAudio (`.ra`, `.ram`), and MIDI (`.mid`, `.midi`).
 
 ## Privacy & permissions
