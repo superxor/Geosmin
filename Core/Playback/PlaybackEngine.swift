@@ -47,7 +47,11 @@ public enum AudioPlayerError: Error {
         case .invalidFormat:
             return "Unsupported audio format"
         case .engineError(let error):
-            return "Audio engine error: \(error.localizedDescription)"
+            // DirectFailure and friends carry the reason in `description`; the
+            // default localizedDescription for a plain Error struct is just the
+            // type name plus an ordinal, which made logs useless for diagnosis.
+            let detail = (error as? CustomStringConvertible)?.description ?? error.localizedDescription
+            return "Audio engine error: \(detail)"
         case .seekError:
             return "Failed to seek to position"
         case .invalidState:

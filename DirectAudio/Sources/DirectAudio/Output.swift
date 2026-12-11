@@ -5,6 +5,11 @@ import Foundation
 private let savedDeviceKey = "directOutputSavedDevice"
 private let savedRateKey = "directOutputSavedRate"
 
+/// Bytes of ring headroom reserved before the decoder starts a chunk write,
+/// so `enqueue` inside `reader.lock` always has room to finish without
+/// waiting on the render callback.
+private let enqueueHeadroom = 256 * 1024
+
 /// Lock-free single-word load/store for the signal-integrity counters and the
 /// spectrum publisher. The audio thread writes, the main thread reads; atomic
 /// accesses keep the render callback allocation- and lock-free without data
@@ -438,7 +443,14 @@ public final class DirectOutput: @unchecked Sendable {
                 continue
             }
             let maxAhead = maxBufferBytes(for: activeSignal)
-            if maxAhead < ring.capacity && ring.count >= maxAhead {
+            // Never begin a chunk write that could block inside `reader.lock`:
+            // the callback is the only drain, and if it stalls (DAC unplugged,
+            // hog taken elsewhere) an unbounded enqueue would pin the lock and
+            // freeze any seek on the main thread. High-rate DoP needs more than
+            // the whole ring for 3 s of prebuffer, so the maxAhead check alone
+            // can never fire - always keep chunk-sized headroom for the write.
+            if ring.count + enqueueHeadroom >= ring.capacity
+                || (maxAhead < ring.capacity && ring.count >= maxAhead) {
                 Thread.sleep(forTimeInterval: 0.01)
                 continue
             }
@@ -656,7 +668,16 @@ public final class DirectOutput: @unchecked Sendable {
 
     private func enqueue(_ bytes: [UInt8]) {
         var offset = 0
+        // Bounded backstop: the headroom check above keeps this from ever
+        // blocking under normal operation, but if the callback stops draining
+        // anyway (device vanished between check and write) the wait must end
+        // so `reader.lock` is released and seeks cannot deadlock the app.
+        let deadline = Date().addingTimeInterval(5)
         while offset < bytes.count {
+            if Date() >= deadline {
+                NSLog("DirectOutput: ring stayed full for 5s; dropping %d undecoded bytes", bytes.count - offset)
+                return
+            }
             advanceSegmentsIfNeeded()
             lock.lock()
             let keep = running
