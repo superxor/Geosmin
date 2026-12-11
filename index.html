@@ -253,6 +253,7 @@
         <div>
           <h2>Direct mode</h2>
           <p class="muted">Turn on <strong>Direct output to DAC</strong> in Settings → General → Playback and pick your output device. Geosmin locks the DAC in Core Audio hog mode and sends integer PCM or DoP at the file's native sample rate, bypassing macOS mixing, resampling, EQ, crossfade, ReplayGain, and software volume.</p>
+          <p class="muted">Albums play gaplessly in Direct mode too: when the next track has the same sample rate and format, Geosmin splices it into the running stream — the DAC never stops, re-locks, or releases exclusive access at the boundary, so DSD and PCM albums play edge to edge, bit-perfect.</p>
           <p class="muted">When playback stops or you turn Direct mode off, the DAC goes back to normal mixable output and macOS restores your previous default device.</p>
           <p class="muted">Not sure what your DAC can actually do? <strong>Probe DAC rates</strong> (Settings → General → Playback, or the button in the signal-path panel) lists the sample rates the device advertises — hi-res PCM and the DoP carriers behind DSD64/128/256 — without touching playback. <strong>Verify rates</strong> goes further and sets the DAC to each rate in turn to confirm it really locks; Geosmin refuses any file whose rate the DAC doesn't accept, so you never get silent resampling by surprise.</p>
           <table>
