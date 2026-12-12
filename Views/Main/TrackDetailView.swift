@@ -417,12 +417,24 @@ struct TrackDetailView: View {
                     value: fullTrack.loudnessLufs.map { String(format: "%.1f LUFS", $0) },
                     isScanning: isScanning
                 )
+
+                analysisRow(
+                    label: String(localized: "Loudness Range"),
+                    value: fullTrack.lra.map { String(format: "%.1f LU", $0) },
+                    isScanning: isScanning
+                )
             }
             .padding(12)
             .background(
                 RoundedRectangle(cornerRadius: 8)
                     .fill(.thinMaterial)
             )
+
+            // Per-second momentary-loudness timeline (LUFS-M), when measured.
+            if let timeline = fullTrack.loudnessTimeline, timeline.count > 1 {
+                LoudnessTimelineGraph(values: timeline, integratedLufs: fullTrack.loudnessLufs)
+                    .frame(height: 80)
+            }
 
             if !isMeasured && !isScanning {
                 Button(action: {

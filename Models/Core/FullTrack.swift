@@ -51,6 +51,10 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
     var drMeasuredAt: Date?
     var loudnessLufs: Double?
     var loudnessMeasuredAt: Date?
+    /// EBU Tech 3342 Loudness Range in LU, from the same offline scan.
+    var lra: Double?
+    /// Per-second momentary (LUFS-M) loudness timeline, stored as JSON.
+    var loudnessTimeline: [Double]?
     var fileSize: Int64?
     var dateAdded: Date?
     var dateModified: Date?
@@ -149,6 +153,8 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         static let drMeasuredAt = Column("dr_measured_at")
         static let loudnessLufs = Column("loudness_lufs")
         static let loudnessMeasuredAt = Column("loudness_measured_at")
+        static let lra = Column("lra")
+        static let loudnessTimeline = Column("loudness_timeline")
         static let fileSize = Column("file_size")
         static let dateModified = Column("date_modified")
         static let isDuplicate = Column("is_duplicate")
@@ -209,6 +215,11 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         drMeasuredAt = row[Columns.drMeasuredAt]
         loudnessLufs = row[Columns.loudnessLufs]
         loudnessMeasuredAt = row[Columns.loudnessMeasuredAt]
+        lra = row[Columns.lra]
+        if let timelineJSON: String = row[Columns.loudnessTimeline],
+           let data = timelineJSON.data(using: .utf8) {
+            loudnessTimeline = try? JSONDecoder().decode([Double].self, from: data)
+        }
         fileSize = row[Columns.fileSize]
         dateModified = row[Columns.dateModified]
         

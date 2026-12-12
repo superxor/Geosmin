@@ -302,8 +302,17 @@ enum DatabaseMigrator {
             Logger.info("v16_add_audio_analysis migration completed")
         }
 
+        migrator.registerMigration("v17_add_loudness_range_and_timeline") { db in
+            // EBU Tech 3342 Loudness Range (LU) and the per-second momentary
+            // (LUFS-M) loudness timeline as a JSON array, from the same offline
+            // scan that produces DR and integrated loudness.
+            try db.addColumnIfNotExists(table: "tracks", column: "lra", type: .double)
+            try db.addColumnIfNotExists(table: "tracks", column: "loudness_timeline", type: .text)
+            Logger.info("v17_add_loudness_range_and_timeline migration completed")
+        }
+
         // MARK: - Future Migrations
-        // Add new migrations here as: migrator.registerMigration("v17_description") { db in ... }
+        // Add new migrations here as: migrator.registerMigration("v18_description") { db in ... }
 
         return migrator
     }

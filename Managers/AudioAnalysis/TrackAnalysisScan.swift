@@ -20,6 +20,11 @@ enum TrackAnalysisScan {
         let dr: DRResult
         /// Integrated loudness in LUFS, or nil when nothing passed the gates.
         let loudnessLUFS: Double?
+        /// EBU Tech 3342 Loudness Range in LU, or nil when unmeasurable.
+        let lra: Double?
+        /// Per-second momentary (LUFS-M) loudness timeline; empty when the
+        /// track is under a second.
+        let loudnessTimeline: [Double]
     }
 
     enum ScanError: Error, CustomStringConvertible {
@@ -87,7 +92,12 @@ enum TrackAnalysisScan {
         }
 
         guard let drResult = dr.result() else { throw ScanError.tooShort }
-        return Result(dr: drResult, loudnessLUFS: loudness.integratedLoudnessLUFS())
+        return Result(
+            dr: drResult,
+            loudnessLUFS: loudness.integratedLoudnessLUFS(),
+            lra: loudness.loudnessRangeLU(),
+            loudnessTimeline: loudness.momentaryTimeline()
+        )
     }
 
     // MARK: - DSD
@@ -134,7 +144,12 @@ enum TrackAnalysisScan {
         }
 
         guard let drResult = dr.result() else { throw ScanError.tooShort }
-        return Result(dr: drResult, loudnessLUFS: loudness.integratedLoudnessLUFS())
+        return Result(
+            dr: drResult,
+            loudnessLUFS: loudness.integratedLoudnessLUFS(),
+            lra: loudness.loudnessRangeLU(),
+            loudnessTimeline: loudness.momentaryTimeline()
+        )
     }
 
     // MARK: - Shared

@@ -68,11 +68,21 @@ final class TrackAnalysisManager: ObservableObject {
                 }
                 try Task.checkCancellation()
 
+                // Per-second LUFS-M timeline as a compact JSON array (2-decimal
+                // rounding is far finer than the display needs and keeps the
+                // stored text small even for hour-long tracks).
+                let timelineJSON: String? = {
+                    guard !result.loudnessTimeline.isEmpty else { return nil }
+                    let rounded = result.loudnessTimeline.map { ($0 * 100).rounded() / 100 }
+                    guard let data = try? JSONEncoder().encode(rounded) else { return nil }
+                    return String(data: data, encoding: .utf8)
+                }()
+
                 let now = Date()
                 try await dbQueue.write { db in
                     try db.execute(
-                        sql: "UPDATE tracks SET dr_value = ?, dr_measured_at = ? WHERE id = ?",
-                        arguments: [Double(result.dr.dr), now, trackId]
+                        sql: "UPDATE tracks SET dr_value = ?, dr_measured_at = ?, lra = ?, loudness_timeline = ? WHERE id = ?",
+                        arguments: [Double(result.dr.dr), now, result.lra, timelineJSON, trackId]
                     )
                     if let lufs = result.loudnessLUFS {
                         try db.execute(

@@ -1,17 +1,26 @@
 //
 // LoudnessAnalyzer.swift
 //
-// EBU R128 / ITU-R BS.1770-4 integrated loudness (LUFS) for the offline
-// per-track analysis scan. Streaming API: feed interleaved PCM frames, call
-// `integratedLoudnessLUFS()` when the track is done.
+// EBU R128 / ITU-R BS.1770-4 loudness for the offline per-track analysis
+// scan: integrated loudness (LUFS), Loudness Range (LRA, EBU Tech 3342), and
+// a per-second momentary-loudness timeline. Streaming API: feed interleaved
+// PCM frames, then call `integratedLoudnessLUFS()`, `loudnessRangeLU()`, and
+// `momentaryTimeline()` when the track is done.
 //
 // The filter chain is the standard K-weighting cascade — a +4 dB high-shelf
 // plus the RLB high-pass — computed per sample rate with the exact constants
-// from the spec (and matching libebur128/FFmpeg's ebur128.c). Gating blocks
-// are 400 ms with 75 % overlap; blocks below −70 LUFS are dropped
-// (absolute gate), then blocks more than 10 LU below the absolute-gated
-// loudness are dropped (relative gate). Stereo front channels carry weight
-// 1.0 each, per BS.1770.
+// from the spec (and matching libebur128/FFmpeg's ebur128.c). Integrated
+// gating blocks are 400 ms with 75 % overlap; blocks below −70 LUFS are
+// dropped (absolute gate), then blocks more than 10 LU below the absolute-
+// gated loudness are dropped (relative gate). Stereo front channels carry
+// weight 1.0 each, per BS.1770.
+//
+// LRA (EBU Tech 3342) runs a second window over the same filtered samples:
+// 3 s short-term loudness sampled every 90 ms (97 % overlap, the reference
+// implementation's choice), absolute-gated at −70 LUFS, then relative-gated
+// at 20 LU below the absolute-gated mean, and reported as the 95th − 10th
+// percentile spread of the survivors. The timeline is the ungated momentary
+// (400 ms) loudness, one point per second, for the detail-view graph.
 //
 
 import Foundation
@@ -55,14 +64,54 @@ final class LoudnessAnalyzer {
     // applied at the end over the whole track.
     private var gatedEnergies: [Double] = []
 
-    private static let ringSeconds = 1.0
+    // MARK: - Short-term (LRA) and momentary (timeline) state
+
+    /// Per-frame sums of K-weighted sample squares (all channels), in a fixed
+    /// ring sized for the 3 s short-term window. Both the short-term and the
+    /// 400 ms momentary windows slide over this with O(1) incremental sums,
+    /// so memory is bounded regardless of track length (~1 MB at 44.1 kHz).
+    private var energyRing: [Double] = []
+    /// Ring write cursor (absolute frame index of the next write).
+    private var energyWritePos = 0
+    /// Frames consumed so far (total).
+    private var framesFed = 0
+
+    // Short-term / momentary window lengths.
+    private let shortTermFrames: Int
+    private let momentaryFrames: Int
+    /// Short-term window hop: 97 % overlap of the 3 s window (the reference
+    /// implementation's choice), i.e. one window every 90 ms.
+    private let shortTermStepFrames: Int
+    /// Sample the timeline once per second.
+    private let samplesPerSecond: Int
+
+    /// Incremental sum of the newest `shortTermFrames` ring frames.
+    private var shortTermSum = 0.0
+    /// Incremental sum of the newest `momentaryFrames` ring frames.
+    private var momentarySum = 0.0
+    /// Short-term loudness levels (LUFS) emitted so far, ungated.
+    private var shortTermLoudness: [Double] = []
+    /// Absolute frame index at which the last short-term window ended.
+    private var lastShortTermEnd = 0
+    /// Per-second momentary loudness (LUFS); one point per elapsed second.
+    private var momentaryTimelineValues: [Double] = []
+
+    private static let ringSeconds = 4.0
 
     init(channels: Int, sampleRate: Double) {
         self.channels = max(channels, 1)
         self.sampleRate = sampleRate
         self.samplesIn100ms = Int((sampleRate + 5) / 10)
         self.blockFrames = samplesIn100ms * 4
-        self.ringCapacity = Int(sampleRate * Self.ringSeconds) * self.channels
+        let ringFrames = Int((sampleRate * Self.ringSeconds).rounded())
+        self.ringCapacity = ringFrames * self.channels
+        // Short-term (3 s) and momentary (400 ms) windows, and the 97 %-overlap
+        // hop for the short-term sampling (one window every 90 ms).
+        self.shortTermFrames = Int((sampleRate * 3.0).rounded())
+        self.momentaryFrames = blockFrames
+        self.shortTermStepFrames = max(Int((sampleRate * 3.0 * 0.03).rounded()), 1)
+        self.samplesPerSecond = max(Int((sampleRate + 0.5).rounded()), 1)
+        self.energyRing = [Double](repeating: 0, count: Int((sampleRate * 3.0).rounded()) + 1)
         self.v = Array(repeating: [Double](repeating: 0, count: 5), count: self.channels)
         self.w = Array(repeating: [Double](repeating: 0, count: 5), count: self.channels)
 
@@ -154,6 +203,7 @@ final class LoudnessAnalyzer {
     private func writeFiltered(_ samples: UnsafePointer<Double>, start: Int, frames: Int) {
         for i in 0..<frames {
             let base = start + i * channels
+            var frameEnergySum = 0.0
             for c in 0..<channels {
                 let x = samples[base + c]
                 var vs = v[c]
@@ -172,8 +222,57 @@ final class LoudnessAnalyzer {
                 w[c][0] = v0
                 filtered[filteredCount] = y
                 filteredCount += 1
+                frameEnergySum += y * y
+            }
+
+            // Push this frame's energy through both sliding windows. The ring
+            // holds the newest `shortTermFrames + 1` frames, so the frame that
+            // leaves a window of length W on this write (absolute frame
+            // `energyWritePos − W`) is still present and can be read back.
+            energyRing[energyWritePos % energyRing.count] = frameEnergySum
+            shortTermSum += frameEnergySum
+            momentarySum += frameEnergySum
+            if framesFed >= shortTermFrames {
+                shortTermSum -= energyRing[(energyWritePos - shortTermFrames) % energyRing.count]
+            }
+            if framesFed >= momentaryFrames {
+                momentarySum -= energyRing[(energyWritePos - momentaryFrames) % energyRing.count]
+            }
+            energyWritePos += 1
+            framesFed += 1
+
+            // Emit a short-term level on every hop once the first full window
+            // has completed: window ends land on `shortTermFrames + k·hop`.
+            if framesFed >= shortTermFrames, (framesFed - shortTermFrames).isMultiple(of: shortTermStepFrames) {
+                shortTermLoudness.append(Self.loudnessLUFS(meanEnergy: shortTermSum / Double(shortTermFrames)))
+                lastShortTermEnd = framesFed
+            }
+            // Emit one momentary (400 ms) timeline point per whole second.
+            if framesFed >= momentaryFrames, framesFed.isMultiple(of: samplesPerSecond) {
+                momentaryTimelineValues.append(Self.loudnessLUFS(meanEnergy: momentarySum / Double(momentaryFrames)))
             }
         }
+    }
+
+    /// LUFS from a mean K-weighted energy (per frame, summed over channels).
+    private static func loudnessLUFS(meanEnergy: Double) -> Double {
+        -0.691 + 10.0 * log10(max(meanEnergy, 1e-12))
+    }
+
+    /// Sum of ring energies over absolute frames [start, end). Frames beyond
+    /// the track end count as silence (zero) — Tech 3342's trailing-silence
+    /// convention — and frames older than the ring's history are excluded.
+    /// Only valid for ranges inside the retained `shortTermFrames` window.
+    private func ringEnergySum(start: Int, end: Int) -> Double {
+        var sum = 0.0
+        let lo = max(start, framesFed - shortTermFrames)
+        let hi = min(end, framesFed)
+        var frame = lo
+        while frame < hi {
+            sum += energyRing[frame % energyRing.count]
+            frame += 1
+        }
+        return sum
     }
 
     /// Drop everything older than the most recent gating block.
@@ -233,5 +332,67 @@ final class LoudnessAnalyzer {
     /// when nothing was measurable.
     func gainToTargetLUFS(_ target: Double = -14.0) -> Double? {
         integratedLoudnessLUFS().map { target - $0 }
+    }
+
+    // MARK: - LRA (EBU Tech 3342)
+
+    /// Loudness Range in LU: the 95th − 10th percentile spread of the 3 s
+    /// short-term loudness distribution, after the −70 LUFS absolute gate and
+    /// a −20 LU relative gate against the absolute-gated mean power. Nil when
+    /// the track is too short or too quiet to measure.
+    ///
+    /// Windows are 3 s with 97 % overlap (one every 90 ms), the reference
+    /// implementation's choice, and the signal is treated as followed by 1.5 s
+    /// of silence per Tech 3342 — trailing windows that reach into that silent
+    /// tail are zero-padded. Percentiles use linear interpolation (NumPy's
+    /// default), so results match pyloudnorm and loudness-war.info.
+    func loudnessRangeLU() -> Double? {
+        guard framesFed >= momentaryFrames else { return nil }
+
+        // Windows fully inside the track were emitted during streaming; add
+        // the trailing windows over the simulated 1.5 s of silence.
+        var levels = shortTermLoudness
+        let paddedEnd = framesFed + Int(sampleRate * 1.5)
+        var windowEnd = lastShortTermEnd == 0 ? shortTermFrames : lastShortTermEnd + shortTermStepFrames
+        while windowEnd <= paddedEnd {
+            let start = windowEnd - shortTermFrames
+            let mean = ringEnergySum(start: start, end: framesFed) / Double(shortTermFrames)
+            levels.append(Self.loudnessLUFS(meanEnergy: mean))
+            windowEnd += shortTermStepFrames
+        }
+        guard !levels.isEmpty else { return nil }
+
+        // Absolute gate: −70 LUFS.
+        let absGated = levels.filter { $0 >= -70.0 }
+        guard !absGated.isEmpty else { return nil }
+
+        // Relative gate: −20 LU below the absolute-gated mean power (linear
+        // domain), exactly as the Tech 3342 reference does it.
+        let meanPower = absGated.reduce(0.0) { $0 + pow(10.0, $1 / 10.0) } / Double(absGated.count)
+        let relGate = 10.0 * log10(meanPower) - 20.0
+        let relGated = absGated.filter { $0 >= relGate }
+        guard !relGated.isEmpty else { return nil }
+
+        return Self.percentile(relGated, 95.0) - Self.percentile(relGated, 10.0)
+    }
+
+    /// Per-second momentary-loudness timeline (LUFS) for the detail view: one
+    /// ungated 400 ms momentary value per completed second of track. Empty for
+    /// tracks under a second.
+    func momentaryTimeline() -> [Double] {
+        momentaryTimelineValues
+    }
+
+    /// Linear-interpolated percentile (NumPy's default), matching the
+    /// reference implementations.
+    private static func percentile(_ sortedValues: [Double], _ p: Double) -> Double {
+        guard !sortedValues.isEmpty else { return 0 }
+        let sorted = sortedValues.sorted()
+        guard sorted.count > 1 else { return sorted[0] }
+        let rank = p / 100.0 * Double(sorted.count - 1)
+        let lower = Int(rank.rounded(.down))
+        let upper = min(lower + 1, sorted.count - 1)
+        let weight = rank - Double(lower)
+        return sorted[lower] + (sorted[upper] - sorted[lower]) * weight
     }
 }
