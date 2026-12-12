@@ -10,6 +10,7 @@
 // audio thread.
 //
 
+import AppKit
 import DirectAudio
 import SwiftUI
 
@@ -107,6 +108,13 @@ struct SpectrumAnalyzerView: View {
                 Text(Self.rateLabel(snapshot))
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundColor(.white.opacity(0.45))
+                Button(action: exportPNG) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.white.opacity(0.45))
+                .help("Export this view as PNG")
             }
             Picker("", selection: $mode) {
                 ForEach(Mode.allCases, id: \.self) { m in
@@ -675,6 +683,69 @@ struct SpectrumAnalyzerView: View {
         while let oldest = rows3D.first, now.timeIntervalSince(oldest.time) > Double(Self.historySeconds) {
             rows3D.removeFirst()
         }
+    }
+}
+
+// MARK: - PNG export
+
+extension SpectrumAnalyzerView {
+    /// Renders the current plot to a PNG file. `ImageRenderer` draws the same
+    /// Canvas state the screen shows — a pure display export that never
+    /// touches the audio path. The button only appears while a stream is
+    /// active, so there is always something to export.
+    @MainActor
+    func exportPNG() {
+        let content = canvas
+            .frame(width: 1600, height: 800)
+            .background(Color(red: 0.05, green: 0.06, blue: 0.09))
+
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 2
+        guard let cgImage = renderer.cgImage else {
+            NotificationManager.shared.addMessage(
+                .error,
+                String(localized: "Failed to render the analyzer view")
+            )
+            return
+        }
+        guard let pngData = NSBitmapImageRep(cgImage: cgImage)
+            .representation(using: .png, properties: [:]) else {
+            NotificationManager.shared.addMessage(
+                .error,
+                String(localized: "Failed to encode the PNG image")
+            )
+            return
+        }
+
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Export Spectrum Image")
+        panel.nameFieldStringValue = suggestedPNGFilename()
+        panel.allowedContentTypes = [.png]
+        panel.canCreateDirectories = true
+
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try pngData.write(to: url)
+                Logger.info("Exported spectrum image to \(url.path)")
+                NotificationManager.shared.addMessage(
+                    .info,
+                    String(localized: "Exported spectrum image to \(url.lastPathComponent)")
+                )
+            } catch {
+                Logger.error("Failed to write PNG: \(error)")
+                NotificationManager.shared.addMessage(
+                    .error,
+                    String(localized: "Failed to export PNG: \(error.localizedDescription)")
+                )
+            }
+        }
+    }
+
+    private func suggestedPNGFilename() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        return "Geosmin-Spectrum-\(mode.rawValue.lowercased())-\(formatter.string(from: Date())).png"
     }
 }
 

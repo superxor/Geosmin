@@ -196,6 +196,10 @@ extension GeosminApp {
             Menu {
                 addFolderMenuItem()
                 refreshLibraryMenuItem()
+
+                Divider()
+
+                exportAnalysisMenuItem()
             } label: {
                 Text("Library")
             }
@@ -293,6 +297,14 @@ extension GeosminApp {
             Text("Refresh Library Folders")
         }
         .keyboardShortcut("r", modifiers: [.command, .shift])
+    }
+
+    private func exportAnalysisMenuItem() -> some View {
+        Button {
+            MeasurementExporter.exportAllMeasuredTracks()
+        } label: {
+            Text("Export Analysis CSV…")
+        }
     }
 
     // MARK: - Playlists Menu Items
