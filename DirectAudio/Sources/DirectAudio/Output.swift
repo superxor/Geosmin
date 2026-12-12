@@ -676,8 +676,14 @@ public final class DirectOutput: @unchecked Sendable {
     }
 
     private func containerShift(significantBits: Int) -> Int {
-        let alignedHigh = (deviceFormat.mFormatFlags & kAudioFormatFlagIsAlignedHigh) != 0
-        guard alignedHigh, significantBits < 32 else { return 0 }
+        // Every container format selection can pick is 32 bits wide per
+        // channel (packed 32-bit or 24-in-32 aligned-high), so narrow
+        // sources are always left-justified into the full 32-bit word.
+        // The alignedHigh flag must NOT gate this: DACs that only expose
+        // packed 32-bit integer formats (e.g. Kiwi Ears Allegro Mini) need
+        // the same shift or 16/24-bit content lands in the low bits.
+        let bytesPerChannel = Int(deviceFormat.mBytesPerFrame) / max(Int(deviceFormat.mChannelsPerFrame), 1)
+        guard bytesPerChannel >= 4, significantBits < 32 else { return 0 }
         return 32 - significantBits
     }
 
@@ -890,7 +896,7 @@ private func supportsRate(_ device: AudioDeviceID, _ rate: Double) -> Bool {
 /// just quoting a DoP carrier rate the listener won't recognize.
 private func rateGateMessage(transport: String, rate: Double) -> String {
     guard transport == "dop" else {
-        return "The DAC doesn't advertise \(Int(rate).formatted()) Hz, which this file needs"
+        return "The DAC doesn't advertise \(Int(rate)) Hz, which this file needs"
     }
     let speed: String
     switch rate {
@@ -899,7 +905,16 @@ private func rateGateMessage(transport: String, rate: Double) -> String {
     case ..<800_000: speed = "DSD256"
     default: speed = "DSD512"
     }
-    return "The DAC can't open \(speed): it doesn't advertise the \(Int(rate).formatted()) Hz DoP carrier this file needs"
+    // Hand-built so 705600 never renders as "705.600 Hz" in locales that use
+    // a dot as the thousands separator.
+    let carrier: String
+    switch Int(rate.rounded()) {
+    case 176_400: carrier = "176.4 kHz"
+    case 352_800: carrier = "352.8 kHz"
+    case 705_600: carrier = "705.6 kHz"
+    default: carrier = "\(Int(rate)) Hz"
+    }
+    return "The DAC can't open \(speed): it doesn't advertise the \(carrier) DoP carrier this file needs"
 }
 
 private func nominalRate(_ device: AudioDeviceID) -> Double {
@@ -941,24 +956,32 @@ private func selectFormat(_ device: AudioDeviceID, rate: Double, bits: Int) thro
         throw DirectFailure(message: "Couldn't read the DAC's formats")
     }
     let wantBits: UInt32 = bits >= 32 ? 32 : 24
-    let matches = formats.filter { item in
-        let format = item.mFormat
-        let channels = max(format.mChannelsPerFrame, 1)
-        let listedRate = abs(format.mSampleRate - rate) < 1
-        let rangedRate = format.mSampleRate == 0 && item.mSampleRateRange.mMinimum - 1 <= rate && rate <= item.mSampleRateRange.mMaximum + 1
-        return (listedRate || rangedRate)
-            && format.mFormatID == kAudioFormatLinearPCM
-            && format.mBitsPerChannel == wantBits
-            && format.mBytesPerFrame >= channels * 4
-            && (format.mFormatFlags & kAudioFormatFlagIsNonMixable) != 0
-            && (format.mFormatFlags & kAudioFormatFlagIsFloat) == 0
+    let candidate = { (width: UInt32) in
+        formats.filter { item in
+            let format = item.mFormat
+            let channels = max(format.mChannelsPerFrame, 1)
+            let listedRate = abs(format.mSampleRate - rate) < 1
+            let rangedRate = format.mSampleRate == 0 && item.mSampleRateRange.mMinimum - 1 <= rate && rate <= item.mSampleRateRange.mMaximum + 1
+            return (listedRate || rangedRate)
+                && format.mFormatID == kAudioFormatLinearPCM
+                && format.mBitsPerChannel == width
+                && format.mBytesPerFrame >= channels * 4
+                && (format.mFormatFlags & kAudioFormatFlagIsNonMixable) != 0
+                && (format.mFormatFlags & kAudioFormatFlagIsFloat) == 0
+        }
     }
-    guard let match = matches.max(by: { lhs, rhs in
+    let matches = candidate(wantBits)
+    // DACs that only expose packed integer formats (no 24-in-32
+    // aligned-high entry) have nothing at the requested width. Widen to
+    // 32-bit instead of failing: writePCM/renderDoP left-justify narrow
+    // samples into the 32-bit word, so the content stays bit-perfect.
+    let usable = matches.isEmpty ? candidate(32) : matches
+    guard let match = usable.max(by: { lhs, rhs in
         let leftHigh = (lhs.mFormat.mFormatFlags & kAudioFormatFlagIsAlignedHigh) != 0
         let rightHigh = (rhs.mFormat.mFormatFlags & kAudioFormatFlagIsAlignedHigh) != 0
         return rightHigh && !leftHigh
     }) else {
-        throw DirectFailure(message: "The DAC has no non-mixable \(wantBits)-bit format at \(Int(rate)) Hz")
+        throw DirectFailure(message: "The DAC has no non-mixable integer format at \(Int(rate)) Hz")
     }
     var format = match.mFormat
     if format.mSampleRate == 0 { format.mSampleRate = rate }

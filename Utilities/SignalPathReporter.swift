@@ -173,7 +173,10 @@ enum SignalPathReporter {
                         "The device runs at \(formatRate(nominal)), the stream is \(formatRate(stream.sampleRate))"
                     )
                 }
-                if let pid = info.hogOwnerPID, pid != getpid() {
+                // CoreAudio returns -1 when the device is not hogged; that is a
+                // free device, not "another process". Only a positive pid names a
+                // real owner, mirroring the engine-row guard above.
+                if let pid = info.hogOwnerPID, pid > 0, pid != getpid() {
                     reasons.append(
                         "Exclusive access is held by \(DirectDeviceProbe.processName(pid: pid) ?? "another process")"
                     )

@@ -50,7 +50,11 @@ enum DirectDeviceProbe {
     }
 
     static func device(named name: String) -> AudioDeviceID? {
-        deviceList().first { $0.name == name }?.id
+        // Composite USB devices (e.g. Kiwi Ears Allegro Mini) expose several
+        // CoreAudio devices under one name - an input-only twin and the output
+        // twin. Name resolution must skip devices without an output stream so
+        // the panel and the DAC probe read the same device the engine plays.
+        deviceList().first { $0.name == name && outputStream($0.id) != nil }?.id
     }
 
     static func processName(pid: pid_t) -> String? {

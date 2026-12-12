@@ -73,10 +73,15 @@ public enum DirectDecode {
     }
 }
 
-public struct DirectFailure: Error, CustomStringConvertible {
+public struct DirectFailure: Error, CustomStringConvertible, LocalizedError {
     public let message: String
     public init(message: String) { self.message = message }
     public var description: String { message }
+    // Without this, `error.localizedDescription` falls back to Foundation's
+    // default "The operation couldn't be completed. (DirectFailure error 1.)",
+    // which hid the real reason (device refused, rate gate, hog conflict) from
+    // both the logs and any caller that reads `localizedDescription` directly.
+    public var errorDescription: String? { message }
 }
 
 public protocol SampleSource: AnyObject {
