@@ -11,22 +11,12 @@ import SwiftUI
 
 struct SignalPathPanelView: View {
     @ObservedObject var playbackManager: PlaybackManager
+    @Environment(\.dismiss) private var dismiss
     @State private var snapshot: SignalPathSnapshot?
     @State private var copied = false
-    /// Swaps the popover's content to the DAC capabilities probe. A sheet would
-    /// misbehave inside a popover, so the probe takes over this panel instead.
-    @State private var showingProbe = false
 
     var body: some View {
-        Group {
-            if showingProbe {
-                DACCapabilitiesView(playbackManager: playbackManager, dismissTitle: "Back") {
-                    showingProbe = false
-                }
-            } else {
-                signalPathContent
-            }
-        }
+        signalPathContent
     }
 
     private var signalPathContent: some View {
@@ -126,9 +116,24 @@ struct SignalPathPanelView: View {
     // MARK: - Copy report
 
     private var probeButton: some View {
-        Button("Probe DAC rates…") { showingProbe = true }
+        Button("Probe DAC rates…") { openDACProbeInSettings() }
             .controlSize(.small)
             .frame(maxWidth: .infinity)
+    }
+
+    /// Hands the probe off to Settings instead of swapping this popover's
+    /// content. Verifying rates stops playback, which removes the signal badge
+    /// this popover is anchored to - an inline probe (and its confirmation)
+    /// would vanish mid-sweep. The Settings sheet has no such anchor, so its
+    /// stop-confirmation and results stay put.
+    private func openDACProbeInSettings() {
+        dismiss()
+        NotificationCenter.default.post(name: Notification.Name("OpenSettings"), object: nil)
+        // Post after the Settings sheet has had a beat to mount GeneralTabView,
+        // which listens for this and opens the DAC capabilities sheet.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            NotificationCenter.default.post(name: Notification.Name("OpenDACProbe"), object: nil)
+        }
     }
 
     private func copyButton(_ snapshot: SignalPathSnapshot) -> some View {

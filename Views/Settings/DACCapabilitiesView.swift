@@ -6,8 +6,10 @@
 // further and actually sets the device to each rate in turn (stopping direct
 // playback first when needed), mirroring the iOS app's DAC capabilities probe.
 //
-// Presented as a sheet from Settings → General, and inline in the signal-path
-// panel's popover, so the dismiss button's title is a parameter.
+// Presented as a sheet from Settings → General (the signal-path popover's
+// "Probe DAC rates…" button routes here too - an inline probe in that popover
+// would vanish when a verify sweep stops playback and collapses its anchor).
+// The dismiss button's title is a parameter.
 //
 
 import DirectAudio
@@ -58,14 +60,42 @@ struct DACCapabilitiesView: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            // Inline stop confirmation. A confirmationDialog would present as a
+            // separate window on top of the sheet; keeping the confirmation
+            // inside this view guarantees it survives the playback stop that
+            // the verify sweep triggers.
+            if showStopConfirmation {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Verifying sets the DAC to each rate in turn, which interrupts whatever is playing.")
+                        .font(.system(size: 11))
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Stop and verify") {
+                            showStopConfirmation = false
+                            playbackManager.stop()
+                            // Give direct output a moment to release the device before the sweep touches it.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { startVerify() }
+                        }
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        Button("Cancel") { showStopConfirmation = false }
+                            .controlSize(.small)
+                        Spacer()
+                    }
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
             HStack {
                 Spacer()
                 Button(isVerifying ? "Verifying…" : "Verify rates") { requestVerify() }
                     .controlSize(.small)
-                    .disabled(isVerifying || capabilities.isEmpty)
+                    .disabled(isVerifying || capabilities.isEmpty || showStopConfirmation)
                 Button(dismissTitle, action: onDismiss)
                     .controlSize(.small)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(showStopConfirmation ? nil : .defaultAction)
             }
         }
         .padding(14)
@@ -73,20 +103,6 @@ struct DACCapabilitiesView: View {
         .onAppear {
             devices = DirectOutput.outputDeviceNames()
             reload()
-        }
-        .confirmationDialog(
-            "Verify stops playback",
-            isPresented: $showStopConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Stop and verify") {
-                playbackManager.stop()
-                // Give direct output a moment to release the device before the sweep touches it.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { startVerify() }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Verifying sets the DAC to each rate in turn, which interrupts whatever is playing.")
         }
     }
 
@@ -146,7 +162,10 @@ struct DACCapabilitiesView: View {
 
     private func requestVerify() {
         errorMessage = nil
-        if playbackManager.isPlaying {
+        // A paused direct track still holds the device hog, so verify can't
+        // touch the DAC until it's stopped. Treat "a track is loaded" the same
+        // as "playing" and force the stop through the confirmation.
+        if playbackManager.isPlaying || playbackManager.currentTrack != nil {
             showStopConfirmation = true
             return
         }

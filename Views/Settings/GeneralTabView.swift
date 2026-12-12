@@ -152,6 +152,12 @@ struct GeneralTabView: View {
             // should show up without reopening Settings.
             outputDevices = DirectOutput.outputDeviceNames()
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("OpenDACProbe"))) { _ in
+            // Routed here from the signal-path popover's "Probe DAC rates…"
+            // button: stopping playback for a verify sweep would collapse that
+            // popover, so the probe lives in this sheet instead.
+            showDACCapabilities = true
+        }
     }
 
     private var crossfadeDurationRow: some View {
