@@ -62,11 +62,15 @@ Geosmin refuses to play a file whose rate the DAC doesn't advertise, naming the 
 
 ## Seeing what the DAC is playing
 
-**Spectrum analyzer** (Window → Spectrum Analyzer, ⌥⌘S) opens a real-time FFT of the stream in Direct mode. A read-only tap on the render callback feeds a lock-free FFT — no allocations, no locks on the audio thread — and DoP streams are decoded to PCM with the same 256-tap filter the shared-mode SACD path uses, so the spectrum matches the DAC's reconstructed output rather than a resampled guess. A Bars/Waterfall toggle switches to a scrolling spectrogram with log-spaced frequency and heat-mapped magnitude, and a live level strip reports true peak (with hold), a ~100 ms RMS window, and crest factor.
+**Spectrum analyzer** (Window → Spectrum Analyzer, ⌥⌘S) opens a real-time FFT of the stream in Direct mode. A read-only tap on the render callback feeds a lock-free FFT — no allocations, no locks on the audio thread — and DoP streams are decoded to PCM with the same 256-tap filter the shared-mode SACD path uses, so the spectrum matches the DAC's reconstructed output rather than a resampled guess. A Bars/Waterfall/3D picker switches between a scrolling spectrogram with log-spaced frequency and heat-mapped magnitude, and a **3D waterfall** that stacks ten seconds of frozen spectrum snapshots into a receding surface colored by intensity — drag or use the arrow keys to orbit the camera. A live level strip reports true peak (with hold), a ~100 ms RMS window, and crest factor.
 
 <p align="center">
 <img src="images/FTT.jpg" width="400" alt="Geosmin spectrum analyzer showing log-spaced FFT bars"/>
 <img src="images/wave.jpg" width="400" alt="Geosmin spectrogram waterfall with heat-mapped magnitude over time"/>
+</p>
+
+<p align="center">
+<img src="images/3D.jpg" width="400" alt="Geosmin 3D waterfall spectrogram with ten seconds of history receding into depth, colored by intensity"/>
 </p>
 
 The signal-path panel backs the bit-perfect claim with measurements rather than assertions: underrun counts, a 30-second ring-buffer fill sparkline that shows the decoder staying ahead (or dipping on a seek), and — for DoP — a marker-integrity check that validates the 0x05/0xFA marker cadence on every packed word handed to the DAC, with per-track violation counters.
@@ -105,7 +109,7 @@ Why no DSD512: DoP packs 16 DSD bits per 24-bit PCM sample, so DSD256 (11.2896 M
 - Folder-based offline library and folder tree view
 - 40+ audio formats, plus CUE sheets and stereo SACD ISOs
 - DAC capabilities probe: see and verify which sample rates your DAC locks to
-- Real-time spectrum analyzer with spectrogram waterfall and true-peak / RMS / crest meters (Direct mode)
+- Real-time spectrum analyzer with spectrogram waterfall, 3D waterfall (orbitable camera), and true-peak / RMS / crest meters (Direct mode)
 - Signal integrity readouts: underruns, ring-buffer fill sparkline, DoP marker integrity
 - Per-track true-DR (DR14) and EBU R128 loudness measurement
 - A-B repeat for critical listening, gapless in both output modes
