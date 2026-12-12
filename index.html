@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Geosmin — audiophile music player for macOS</title>
-  <meta name="description" content="Offline audiophile music player for macOS, forked from Petrichor, with bit-perfect Direct output to USB DACs, CUE sheets, stereo SACD ISO support, a spectrum analyzer, and per-track true-DR and R128 loudness measurement.">
+  <meta name="description" content="Offline audiophile music player for macOS, forked from Petrichor, with bit-perfect Direct output to USB DACs, CUE sheets, stereo SACD ISO support, a spectrum analyzer with 3D waterfall, and per-track true-DR and R128 loudness measurement.">
   <link rel="icon" href="icon.png">
   <meta name="theme-color" content="#161618">
   <style>
@@ -287,7 +287,7 @@
       <div class="split">
         <div>
           <p class="muted">Window → Spectrum Analyzer (⌥⌘S) opens a real-time spectrum of exactly what the DAC is playing. In Direct mode a read-only tap on the render callback feeds a lock-free FFT — DoP streams are decoded to PCM with the same 256-tap filter the SACD path uses, so what you see matches the DAC's reconstructed output, not a resampled guess. Nothing on the audio thread allocates or takes locks; the UI polls atomics.</p>
-          <p class="muted">A Bars/Waterfall toggle switches to a scrolling spectrogram: log-spaced frequency, heat-mapped magnitude, time flowing left to right. Underneath, a live level strip reports <strong>true peak</strong> (with hold), a <strong>~100 ms RMS</strong> window, and <strong>crest factor</strong> — the numbers mastering engineers actually argue about.</p>
+          <p class="muted">A Bars/Waterfall/3D picker switches between a scrolling spectrogram (log-spaced frequency, heat-mapped magnitude, time flowing left to right) and a <strong>3D waterfall</strong>: ten seconds of frozen spectrum snapshots stacked into a receding surface, colored by intensity. Drag or use the arrow keys to orbit the camera and inspect the history from any angle. Underneath, a live level strip reports <strong>true peak</strong> (with hold), a <strong>~100 ms RMS</strong> window, and <strong>crest factor</strong> — the numbers mastering engineers actually argue about.</p>
         </div>
         <figure>
           <img class="shot" src="images/FTT.jpg" alt="Geosmin spectrum analyzer showing log-spaced FFT bars of a playing track">
@@ -297,6 +297,10 @@
       <figure style="margin-top: 32px;">
         <img class="shot" src="images/wave.jpg" alt="Geosmin spectrogram waterfall view with heat-mapped frequency over time">
         <figcaption>The spectrogram waterfall: log-spaced frequency, heat-mapped magnitude, scrolling time.</figcaption>
+      </figure>
+      <figure style="margin-top: 32px;">
+        <img class="shot" src="images/3D.jpg" alt="Geosmin 3D waterfall spectrogram with ten seconds of history receding into depth, colored by intensity">
+        <figcaption>The 3D waterfall: ten seconds of spectrum history stacked into a receding surface. Drag or use the arrow keys to orbit the camera.</figcaption>
       </figure>
     </section>
 
