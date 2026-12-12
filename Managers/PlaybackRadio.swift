@@ -386,9 +386,18 @@ extension PlaybackManager {
             } else if case .deviceDisconnected(let device) = error {
                 message = String(localized: "\(device) disconnected - playback stopped")
             } else {
-                message = String(localized: "Playback error: \(error.localizedDescription)")
+                // No "Playback error:" prefix: these strings are already full
+                // sentences, and macOS notification banners truncate anything
+                // much past two lines.
+                message = error.localizedDescription
             }
             NotificationManager.shared.addMessage(.error, message)
+            // The tray is easy to miss, so a refused track (e.g. DSD256 on a DAC
+            // without the DoP carrier) also gets a visible banner plus the
+            // player status line. Radio errors keep their own connection UI.
+            if self.currentStation == nil {
+                PlaybackStatusBanner.announceTransient(message, duration: 20)
+            }
         }
     }
 
