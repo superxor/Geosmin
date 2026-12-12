@@ -311,8 +311,15 @@ enum DatabaseMigrator {
             Logger.info("v17_add_loudness_range_and_timeline migration completed")
         }
 
+        migrator.registerMigration("v18_add_dr_timeline") { db in
+            // Per-block (3 s) dynamic-range timeline in dB as a JSON array,
+            // derived from the same DR14 pass that produces the track's score.
+            try db.addColumnIfNotExists(table: "tracks", column: "dr_timeline", type: .text)
+            Logger.info("v18_add_dr_timeline migration completed")
+        }
+
         // MARK: - Future Migrations
-        // Add new migrations here as: migrator.registerMigration("v18_description") { db in ... }
+        // Add new migrations here as: migrator.registerMigration("v19_description") { db in ... }
 
         return migrator
     }

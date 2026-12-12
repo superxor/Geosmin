@@ -430,6 +430,12 @@ struct TrackDetailView: View {
                     .fill(.thinMaterial)
             )
 
+            // Per-block dynamic-range timeline (dB), when measured.
+            if let drTimeline = fullTrack.drTimeline, drTimeline.count > 1 {
+                DynamicRangeTimelineGraph(values: drTimeline, overallDR: fullTrack.drValue)
+                    .frame(height: 80)
+            }
+
             // Per-second momentary-loudness timeline (LUFS-M), when measured.
             if let timeline = fullTrack.loudnessTimeline, timeline.count > 1 {
                 LoudnessTimelineGraph(values: timeline, integratedLufs: fullTrack.loudnessLufs)

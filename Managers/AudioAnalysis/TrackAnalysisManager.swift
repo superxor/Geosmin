@@ -68,21 +68,25 @@ final class TrackAnalysisManager: ObservableObject {
                 }
                 try Task.checkCancellation()
 
-                // Per-second LUFS-M timeline as a compact JSON array (2-decimal
-                // rounding is far finer than the display needs and keeps the
-                // stored text small even for hour-long tracks).
-                let timelineJSON: String? = {
-                    guard !result.loudnessTimeline.isEmpty else { return nil }
-                    let rounded = result.loudnessTimeline.map { ($0 * 100).rounded() / 100 }
+                // Timelines as compact JSON arrays, rounded to display
+                // precision (loudness 2 decimals, DR 1) — far finer than the
+                // graph needs and keeps the stored text small even for
+                // hour-long tracks.
+                func timelineJSON(_ values: [Double], decimals: Int) -> String? {
+                    guard !values.isEmpty else { return nil }
+                    let factor = pow(10.0, Double(decimals))
+                    let rounded = values.map { ($0 * factor).rounded() / factor }
                     guard let data = try? JSONEncoder().encode(rounded) else { return nil }
                     return String(data: data, encoding: .utf8)
-                }()
+                }
+                let loudnessTimelineJSON = timelineJSON(result.loudnessTimeline, decimals: 2)
+                let drTimelineJSON = timelineJSON(result.dr.blockDR, decimals: 1)
 
                 let now = Date()
                 try await dbQueue.write { db in
                     try db.execute(
-                        sql: "UPDATE tracks SET dr_value = ?, dr_measured_at = ?, lra = ?, loudness_timeline = ? WHERE id = ?",
-                        arguments: [Double(result.dr.dr), now, result.lra, timelineJSON, trackId]
+                        sql: "UPDATE tracks SET dr_value = ?, dr_measured_at = ?, lra = ?, loudness_timeline = ?, dr_timeline = ? WHERE id = ?",
+                        arguments: [Double(result.dr.dr), now, result.lra, loudnessTimelineJSON, drTimelineJSON, trackId]
                     )
                     if let lufs = result.loudnessLUFS {
                         try db.execute(

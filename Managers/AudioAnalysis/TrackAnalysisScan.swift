@@ -25,6 +25,9 @@ enum TrackAnalysisScan {
         /// Per-second momentary (LUFS-M) loudness timeline; empty when the
         /// track is under a second.
         let loudnessTimeline: [Double]
+        /// Per-block (3 s) dynamic-range timeline in dB, from the same DR14
+        /// pass that produces the score.
+        let drTimeline: [Double]
     }
 
     enum ScanError: Error, CustomStringConvertible {
@@ -96,7 +99,8 @@ enum TrackAnalysisScan {
             dr: drResult,
             loudnessLUFS: loudness.integratedLoudnessLUFS(),
             lra: loudness.loudnessRangeLU(),
-            loudnessTimeline: loudness.momentaryTimeline()
+            loudnessTimeline: loudness.momentaryTimeline(),
+            drTimeline: drResult.blockDR
         )
     }
 
@@ -148,7 +152,8 @@ enum TrackAnalysisScan {
             dr: drResult,
             loudnessLUFS: loudness.integratedLoudnessLUFS(),
             lra: loudness.loudnessRangeLU(),
-            loudnessTimeline: loudness.momentaryTimeline()
+            loudnessTimeline: loudness.momentaryTimeline(),
+            drTimeline: drResult.blockDR
         )
     }
 

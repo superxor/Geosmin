@@ -29,6 +29,11 @@ struct DRResult {
     let peakDBFS: Double
     /// Overall RMS in dBFS.
     let rmsDBFS: Double
+    /// Per-block dynamic range in dB, one value per 3 s block in track order:
+    /// 20·log10(peak / RMS) averaged over channels — the official DR formula
+    /// applied per block instead of track-wide. Free to derive: the scan
+    /// already stores every block's peak and RMS.
+    let blockDR: [Double]
 }
 
 final class DRAnalyzer {
@@ -183,7 +188,28 @@ final class DRAnalyzer {
         let meanRMS = perChannelRMS.reduce(0, +) / Double(channels)
         let rmsDBFS = meanRMS > 0 ? 20.0 * log10(meanRMS) : -Double.infinity
 
-        return DRResult(dr: Int(meanDR.rounded()), peakDBFS: peakDBFS, rmsDBFS: rmsDBFS)
+        // Per-block dynamic-range timeline. Each block's peak-to-RMS ratio in
+        // dB — the same formula as the official DR, per block — averaged over
+        // channels. The RMS is sine-calibrated (×2 in power), so the ratio can
+        // never exceed √2·peak/RMS; a fully silent block reads 0.
+        var blockDR = [Double]()
+        blockDR.reserveCapacity(segCnt)
+        for block in 0..<segCnt {
+            var sum = 0.0
+            for c in 0..<channels {
+                let peak = blockPeaks[block * channels + c]
+                let rms = max(blockRMS[block * channels + c], Self.audioMin)
+                sum += peak > 0 ? 20.0 * log10(peak / rms) : 0.0
+            }
+            blockDR.append(sum / Double(channels))
+        }
+
+        return DRResult(
+            dr: Int(meanDR.rounded()),
+            peakDBFS: peakDBFS,
+            rmsDBFS: rmsDBFS,
+            blockDR: blockDR
+        )
     }
 
     /// dr14's trailing block covers [cursor, N−1): the track's last sample is

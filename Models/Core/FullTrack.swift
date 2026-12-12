@@ -55,6 +55,8 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
     var lra: Double?
     /// Per-second momentary (LUFS-M) loudness timeline, stored as JSON.
     var loudnessTimeline: [Double]?
+    /// Per-block (3 s) dynamic-range timeline in dB, stored as JSON.
+    var drTimeline: [Double]?
     var fileSize: Int64?
     var dateAdded: Date?
     var dateModified: Date?
@@ -155,6 +157,7 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         static let loudnessMeasuredAt = Column("loudness_measured_at")
         static let lra = Column("lra")
         static let loudnessTimeline = Column("loudness_timeline")
+        static let drTimeline = Column("dr_timeline")
         static let fileSize = Column("file_size")
         static let dateModified = Column("date_modified")
         static let isDuplicate = Column("is_duplicate")
@@ -219,6 +222,10 @@ struct FullTrack: Identifiable, Equatable, Hashable, FetchableRecord, Persistabl
         if let timelineJSON: String = row[Columns.loudnessTimeline],
            let data = timelineJSON.data(using: .utf8) {
             loudnessTimeline = try? JSONDecoder().decode([Double].self, from: data)
+        }
+        if let drTimelineJSON: String = row[Columns.drTimeline],
+           let data = drTimelineJSON.data(using: .utf8) {
+            drTimeline = try? JSONDecoder().decode([Double].self, from: data)
         }
         fileSize = row[Columns.fileSize]
         dateModified = row[Columns.dateModified]

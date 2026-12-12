@@ -213,6 +213,7 @@ extension DatabaseManager {
             t.column("loudness_measured_at", .datetime)
             t.column("lra", .double)
             t.column("loudness_timeline", .text)
+            t.column("dr_timeline", .text)
 
             // Sort fields
             t.column("sort_title", .text)
