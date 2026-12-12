@@ -345,7 +345,7 @@ final class DSDSource: SampleSource {
             for i in 0..<n {
                 let leftByte = start + i < leftBlock.count ? leftBlock[start + i] : 0
                 let rightByte = start + i < rightBlock.count ? rightBlock[start + i] : 0
-                if reverseBits {
+                if reverseBits && !DoPDiagnostics.skipBitReverse {
                     left[produced + i] = bitReverse[Int(leftByte)]
                     right[produced + i] = bitReverse[Int(rightByte)]
                 } else {

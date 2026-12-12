@@ -24,6 +24,25 @@ enum Atomic {
     }
 }
 
+/// Diagnostic knobs for DoP packing experiments, set from `directplay` only.
+/// Production playback picks the container the DAC exposes (true 24-bit when
+/// that's all it offers, otherwise 32-bit with the DoP word left-justified)
+/// and bit-reverses DSF bytes into DoP bit order. Some DAC firmware expects
+/// different packing, so the alternatives stay reachable for A/B listening
+/// tests.
+public enum DoPDiagnostics {
+    /// Keep the DoP word right-justified (marker at bits 16-23, high byte
+    /// zero) instead of left-justifying it into the full 32-bit word.
+    public static var rightJustify = false
+    /// Send DSF DSD bytes as stored (LSB-first) without reversing them into
+    /// DoP bit order.
+    public static var skipBitReverse = false
+    /// Allow 24-bit packed device formats (3 bytes per channel) in format
+    /// selection, so DoP can ride in a true 24-bit container instead of a
+    /// 32-bit one. Some DAC firmware only demodulates DoP at 24-bit width.
+    public static var allow24BitPacked = false
+}
+
 public final class DirectOutput: @unchecked Sendable {
     public private(set) var state: String = "stopped"
     public private(set) var signal: DirectSignal?
@@ -414,7 +433,7 @@ public final class DirectOutput: @unchecked Sendable {
         }
         try takeHog(device.id)
         hogged = true
-        let format = (try? selectFormat(device.id, rate: rate, bits: source.signal.bitDepth))
+        let format = (try? selectFormat(device.id, rate: rate, bits: source.signal.bitDepth, dop: isDoPTransport))
             ?? fallbackFormat(rate: rate, bits: source.signal.bitDepth)
         guard applyPhysicalFormat(device.id, format) == noErr else {
             throw DirectFailure(message: "The DAC rejected \(Int(rate)) Hz")
@@ -680,8 +699,8 @@ public final class DirectOutput: @unchecked Sendable {
         // channel (packed 32-bit or 24-in-32 aligned-high), so narrow
         // sources are always left-justified into the full 32-bit word.
         // The alignedHigh flag must NOT gate this: DACs that only expose
-        // packed 32-bit integer formats (e.g. Kiwi Ears Allegro Mini) need
-        // the same shift or 16/24-bit content lands in the low bits.
+        // packed 32-bit integer formats need the same shift or 16/24-bit
+        // content lands in the low bits.
         let bytesPerChannel = Int(deviceFormat.mBytesPerFrame) / max(Int(deviceFormat.mChannelsPerFrame), 1)
         guard bytesPerChannel >= 4, significantBits < 32 else { return 0 }
         return 32 - significantBits
@@ -768,10 +787,10 @@ public final class DirectOutput: @unchecked Sendable {
     /// silence used when paused or when the decoder falls behind. Zero heap
     /// allocations and zero locks so 352.8/705.6 kHz callbacks never miss a slice.
     private func renderDoP(_ data: UnsafeMutableRawPointer, count: Int, silenceOnly: Bool) {
-        let frameBytes = max(Int(deviceFormat.mBytesPerFrame), 8)
         let channels = max(Int(deviceFormat.mChannelsPerFrame), 1)
-        let width = max(frameBytes / channels, 4)
-        let shift = UInt32(containerShift(significantBits: 24))
+        let frameBytes = max(Int(deviceFormat.mBytesPerFrame), channels * 3)
+        let width = frameBytes / channels
+        let shift = DoPDiagnostics.rightJustify ? 0 : UInt32(containerShift(significantBits: 24))
         let frames = count / frameBytes
         guard frames > 0 else {
             if count > 0 { memset(data, 0, count) }
@@ -806,6 +825,24 @@ public final class DirectOutput: @unchecked Sendable {
                 out32[o + 1] = wordR.littleEndian
                 i += 4
                 o += 2
+            }
+        } else if channels == 2 && width == 3 {
+            // True 24-bit DoP container: 3-byte little-endian
+            // words, low byte first: [second DSD byte, first DSD byte,
+            // marker]. containerShift returns 0 for sub-4-byte channels, so
+            // the word is already (marker << 16 | b0 << 8 | b1).
+            let out8 = data.bindMemory(to: UInt8.self, capacity: count)
+            for frame in 0..<chunk {
+                let marker: UInt32 = (dopOutputFrame & 1) == 0 ? 0x05 : 0xFA
+                dopOutputFrame &+= 1
+                let i = frame * 4
+                let base0 = frame * 6
+                out8[base0] = raw[i + 1]
+                out8[base0 + 1] = raw[i]
+                out8[base0 + 2] = UInt8(truncatingIfNeeded: marker)
+                out8[base0 + 3] = raw[i + 3]
+                out8[base0 + 4] = raw[i + 2]
+                out8[base0 + 5] = UInt8(truncatingIfNeeded: marker)
             }
         } else {
             for frame in 0..<chunk {
@@ -914,7 +951,9 @@ private func rateGateMessage(transport: String, rate: Double) -> String {
     case 705_600: carrier = "705.6 kHz"
     default: carrier = "\(Int(rate)) Hz"
     }
-    return "The DAC can't open \(speed): it doesn't advertise the \(carrier) DoP carrier this file needs"
+    // Kept short on purpose: this surfaces in a macOS notification banner,
+    // which truncates anything beyond ~2 lines.
+    return "The DAC can't play \(speed) - it lacks the \(carrier) DoP carrier"
 }
 
 private func nominalRate(_ device: AudioDeviceID) -> Double {
@@ -943,7 +982,7 @@ private func currentFormat(_ device: AudioDeviceID) -> AudioStreamBasicDescripti
     return format
 }
 
-private func selectFormat(_ device: AudioDeviceID, rate: Double, bits: Int) throws -> AudioStreamBasicDescription {
+private func selectFormat(_ device: AudioDeviceID, rate: Double, bits: Int, dop: Bool) throws -> AudioStreamBasicDescription {
     guard let stream = outputStream(device) else { throw DirectFailure(message: "The output device has no stream") }
     var address = AudioObjectPropertyAddress(mSelector: kAudioStreamPropertyAvailablePhysicalFormats, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     var size: UInt32 = 0
@@ -956,6 +995,12 @@ private func selectFormat(_ device: AudioDeviceID, rate: Double, bits: Int) thro
         throw DirectFailure(message: "Couldn't read the DAC's formats")
     }
     let wantBits: UInt32 = bits >= 32 ? 32 : 24
+    // DoP is defined over 24-bit samples. Some DACs only expose packed
+    // 24-bit entries and their firmware only demodulates DoP at true 24-bit
+    // width (wider containers decode to noise), so allow the 3-byte-per-channel
+    // entries the normal >= 4-byte check would reject when riding DoP. PCM
+    // keeps the 4-byte floor.
+    let channelFloor: UInt32 = (dop || DoPDiagnostics.allow24BitPacked) ? 3 : 4
     let candidate = { (width: UInt32) in
         formats.filter { item in
             let format = item.mFormat
@@ -965,7 +1010,7 @@ private func selectFormat(_ device: AudioDeviceID, rate: Double, bits: Int) thro
             return (listedRate || rangedRate)
                 && format.mFormatID == kAudioFormatLinearPCM
                 && format.mBitsPerChannel == width
-                && format.mBytesPerFrame >= channels * 4
+                && format.mBytesPerFrame >= channels * channelFloor
                 && (format.mFormatFlags & kAudioFormatFlagIsNonMixable) != 0
                 && (format.mFormatFlags & kAudioFormatFlagIsFloat) == 0
         }

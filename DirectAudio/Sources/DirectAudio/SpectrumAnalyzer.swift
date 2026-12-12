@@ -346,45 +346,68 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
     /// matches the DAC's decoded output. Allocation-free after warm-up.
     private func feedDoP(_ data: UnsafeMutableRawPointer, frames: Int) {
         guard let decoder = dsdDecoder else { return }
-        let wordCount = frames * 2 // 8 bytes per stereo frame = two words (L, R)
-        let base = data.bindMemory(to: UInt32.self, capacity: wordCount)
-        // Mirror containerShift(significantBits: 24): only high-aligned
-        // formats carry a shift; otherwise the words are used as-is.
-        let unshift = alignedHigh && significantBits < 32 ? UInt32(32 - significantBits) : 0
-
-        // Reconstruct the two DSD bytes each word carries, per channel.
+        // Two container layouts reach the tap: the 32-bit one (8 bytes per
+        // stereo frame, one UInt32 per channel, left-justified by
+        // containerShift) and the true 24-bit packed one (6 bytes per frame,
+        // low byte first, no shift). Extraction stays allocation-free.
         let byteCount = frames * 2
         if dsdLeftBytes.count < byteCount {
             dsdLeftBytes = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: byteCount)
             dsdRightBytes = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: byteCount)
         }
-        for frame in 0..<frames {
-            let leftWord = base[frame * 2]
-            let rightWord = base[frame * 2 + 1]
-            let leftPayload = leftWord >> unshift
-            let rightPayload = rightWord >> unshift
-            dsdLeftBytes[frame * 2] = UInt8((leftPayload >> 8) & 0xFF)
-            dsdLeftBytes[frame * 2 + 1] = UInt8(leftPayload & 0xFF)
-            dsdRightBytes[frame * 2] = UInt8((rightPayload >> 8) & 0xFF)
-            dsdRightBytes[frame * 2 + 1] = UInt8(rightPayload & 0xFF)
-
-            // Marker integrity: both channels must carry the phase's marker
-            // byte (0x05 on even frames, 0xFA on odd). `renderDoP` writes
-            // (marker << 16 | payload) << unshift, which places the marker at
-            // bits 24-31. Validate exactly that byte - the payload below it is
-            // data-dependent (music), so it must not be part of the compare.
-            let expectedMarker: UInt32 = (dopMarkerPhase & 1) == 0 ? 0x05 : 0xFA
-            dopMarkerPhase = (dopMarkerPhase &+ 1) & 0x7FFF_FFFF
-            var bad: Int64 = 0
-            if (leftWord >> 24) != expectedMarker { bad += 1 }
-            if (rightWord >> 24) != expectedMarker { bad += 1 }
-            withUnsafeMutablePointer(to: &dopWordsCheckedRaw) { p in
-                Atomic.store(Atomic.load(p) + 2, to: p)
+        var checked: Int64 = 0
+        var violated: Int64 = 0
+        if bytesPerFrame == 8 {
+            let base = data.bindMemory(to: UInt32.self, capacity: frames * 2)
+            // Mirror containerShift(significantBits: 24) in Output.renderDoP: a
+            // 32-bit-per-channel container left-justifies the DoP word, so the
+            // payload sits above the low bits and must be shifted back down.
+            // This is NOT gated on alignedHigh - packed 32-bit DACs shift too,
+            // and reading the payload from the wrong bits decodes to noise.
+            let unshift = sampleWidth >= 4 && significantBits < 32 ? UInt32(32 - significantBits) : 0
+            let markerShift = 16 + unshift
+            for frame in 0..<frames {
+                let leftWord = base[frame * 2]
+                let rightWord = base[frame * 2 + 1]
+                let expectedMarker: UInt32 = (dopMarkerPhase & 1) == 0 ? 0x05 : 0xFA
+                dopMarkerPhase = (dopMarkerPhase &+ 1) & 0x7FFF_FFFF
+                if (leftWord >> markerShift) != expectedMarker { violated += 1 }
+                if (rightWord >> markerShift) != expectedMarker { violated += 1 }
+                checked += 2
+                let leftPayload = leftWord >> unshift
+                let rightPayload = rightWord >> unshift
+                dsdLeftBytes[frame * 2] = UInt8((leftPayload >> 8) & 0xFF)
+                dsdLeftBytes[frame * 2 + 1] = UInt8(leftPayload & 0xFF)
+                dsdRightBytes[frame * 2] = UInt8((rightPayload >> 8) & 0xFF)
+                dsdRightBytes[frame * 2 + 1] = UInt8(rightPayload & 0xFF)
             }
-            if bad > 0 {
-                withUnsafeMutablePointer(to: &dopWordsViolatedRaw) { p in
-                    Atomic.store(Atomic.load(p) + bad, to: p)
-                }
+        } else if bytesPerFrame == 6 {
+            // 24-bit container: words are (marker << 16 | b0 << 8 | b1)
+            // stored little-endian, low byte first. Payload stays unshifted.
+            let base = data.bindMemory(to: UInt8.self, capacity: frames * 6)
+            for frame in 0..<frames {
+                let o = frame * 6
+                let lw = UInt32(base[o + 1]) << 8 | UInt32(base[o])
+                let rw = UInt32(base[o + 4]) << 8 | UInt32(base[o + 3])
+                let expectedMarker: UInt32 = (dopMarkerPhase & 1) == 0 ? 0x05 : 0xFA
+                dopMarkerPhase = (dopMarkerPhase &+ 1) & 0x7FFF_FFFF
+                if (lw >> 16) != expectedMarker { violated += 1 }
+                if (rw >> 16) != expectedMarker { violated += 1 }
+                checked += 2
+                dsdLeftBytes[frame * 2] = UInt8((lw >> 8) & 0xFF)
+                dsdLeftBytes[frame * 2 + 1] = UInt8(lw & 0xFF)
+                dsdRightBytes[frame * 2] = UInt8((rw >> 8) & 0xFF)
+                dsdRightBytes[frame * 2 + 1] = UInt8(rw & 0xFF)
+            }
+        } else {
+            return
+        }
+        withUnsafeMutablePointer(to: &dopWordsCheckedRaw) { p in
+            Atomic.store(Atomic.load(p) + checked, to: p)
+        }
+        if violated > 0 {
+            withUnsafeMutablePointer(to: &dopWordsViolatedRaw) { p in
+                Atomic.store(Atomic.load(p) + violated, to: p)
             }
         }
 
