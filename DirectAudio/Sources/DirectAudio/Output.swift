@@ -98,6 +98,13 @@ public final class DirectOutput: @unchecked Sendable {
         spectrumAnalyzer.levelSnapshot()
     }
 
+    /// Live stereo phase frame from the render callback's read-only tap:
+    /// Lissajous trail plus correlation meter. Nil before the stream is
+    /// configured. Direct mode only; works for PCM and DoP alike.
+    public var phase: PhaseSnapshot? {
+        spectrumAnalyzer.phaseSnapshot()
+    }
+
     /// Clears both counters. Called when a new playback session starts.
     public func resetIntegrityCounters() {
         withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.store(0, to: $0) }

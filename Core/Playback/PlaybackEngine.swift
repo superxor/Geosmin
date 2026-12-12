@@ -381,6 +381,13 @@ public class PlaybackEngine: NSObject {
         (backend as? DirectPlaybackBackend)?.levels
     }
 
+    /// Direct mode only: live stereo phase frame from the render callback's
+    /// read-only tap - Lissajous trail plus correlation meter. Nil in shared
+    /// mode or before the stream is configured.
+    public var phase: PhaseSnapshot? {
+        (backend as? DirectPlaybackBackend)?.phase
+    }
+
     /// Clears the engine queue; `setQueue` rebuilds it for library playback.
     public var currentEntryId: AudioEntryId? {
         backend.currentEntryId

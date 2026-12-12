@@ -96,6 +96,10 @@ final class DirectPlaybackBackend: PlaybackBackend {
     /// ~100 ms RMS and crest factor since the current track started. Nil
     /// before any audio has flowed.
     var levels: LevelSnapshot? { output.levels }
+    /// Live stereo phase frame (Lissajous trail + correlation meter) from the
+    /// render callback's read-only tap. Nil before the stream is configured;
+    /// `isStereo` is false for mono streams.
+    var phase: PhaseSnapshot? { output.phase }
     var currentEntryId: AudioEntryId? {
         queueLock.lock()
         defer { queueLock.unlock() }

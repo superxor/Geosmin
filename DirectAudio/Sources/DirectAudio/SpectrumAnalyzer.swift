@@ -114,6 +114,10 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
     private var displayed = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
     private var peaks = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
 
+    /// Stereo phase meter fed from the same decoded PCM as the spectrum tap
+    /// (Lissajous trail + correlation). Owns its own preallocated state.
+    private let phaseMeter = PhaseMeter()
+
     // MARK: - Published state (written by the callback, read by the UI)
 
     private var slotMagnitudes = [Float](
@@ -228,6 +232,7 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
             self.significantBits = min(max(bitsPerChannel, 8), 32)
             self.sampleRate = max(sampleRate, 1)
         }
+        phaseMeter.configure(sampleRate: self.sampleRate, channels: channels)
         writeIndex = 0
         framesSinceAnalysis = 0
         lastAnalysisNs = 0
@@ -307,13 +312,25 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
 
     private func feedPCM(_ data: UnsafeMutableRawPointer, frames: Int) {
         let base = data.bindMemory(to: UInt8.self, capacity: frames * bytesPerFrame)
+        let stereo = channels >= 2
         for frame in 0..<frames {
             var sum: Float = 0
+            var left: Float = 0
+            var right: Float = 0
             let frameBase = frame * bytesPerFrame
             for channel in 0..<channels {
-                sum += sample(at: base, offset: frameBase + channel * sampleWidth)
+                let value = sample(at: base, offset: frameBase + channel * sampleWidth)
+                sum += value
+                if channel == 0 {
+                    left = value
+                } else if channel == 1 {
+                    right = value
+                }
             }
             push(sum / Float(channels))
+            if stereo {
+                phaseMeter.pushStereo(left: left, right: right)
+            }
         }
     }
 
@@ -413,6 +430,7 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
                         )
                         for i in 0..<produced {
                             push((dL[i] + dR[i]) * Float(0.5))
+                            phaseMeter.pushStereo(left: dL[i], right: dR[i])
                         }
                         // Slide the unprocessed remainder to the front.
                         let leftover = pendingCount - usable
@@ -585,6 +603,12 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         return (checked, violated)
     }
 
+    /// Latest stereo phase frame (Lissajous trail + correlation meter). Nil
+    /// before the stream is configured. Direct mode only.
+    public func phaseSnapshot() -> PhaseSnapshot? {
+        phaseMeter.snapshot()
+    }
+
     /// Latest live level frame: true-peak, ~100 ms RMS and crest factor. Nil
     /// before any audio has flowed (stopped, or paused at the top).
     public func levelSnapshot() -> LevelSnapshot? {
@@ -615,6 +639,7 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         dopMarkerPhase = 0
         resetMarkerCounters()
         resetLevelMeter()
+        phaseMeter.reset()
         dsdDecoder?.reset()
         for i in 0..<inputRing.count { inputRing[i] = 0 }
         for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }

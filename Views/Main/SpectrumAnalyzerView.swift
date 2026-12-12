@@ -19,11 +19,13 @@ struct SpectrumAnalyzerView: View {
     @AppStorage("directOutputEnabled")
     private var directOutputEnabled = false
 
-    /// Bars, the scrolling spectrogram waterfall, or the projected 3D surface.
+    /// Bars, the scrolling spectrogram waterfall, the projected 3D surface,
+    /// or the stereo phase scope.
     private enum Mode: String, CaseIterable {
         case bars = "Bars"
         case waterfall = "Waterfall"
         case threeD = "3D"
+        case goniometer = "Goniometer"
     }
     @AppStorage("spectrumViewMode") private var mode: Mode = .bars
 
@@ -44,6 +46,9 @@ struct SpectrumAnalyzerView: View {
     @State private var lastRowCapture: Date = .distantPast
     /// Live level meter (true-peak / RMS / crest), direct mode only.
     @State private var levels: LevelSnapshot?
+    /// Live stereo phase frame (Lissajous trail + correlation), direct mode
+    /// only. Nil before the stream is configured.
+    @State private var phase: PhaseSnapshot?
     /// 3D view orientation, in radians: yaw spins around the vertical axis,
     /// pitch tilts the scene toward the viewer. Drag to orbit, clamped so the
     /// surface never turns edge-on or upside-down.
@@ -109,7 +114,7 @@ struct SpectrumAnalyzerView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 230)
+            .frame(width: 330)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
@@ -137,6 +142,8 @@ struct SpectrumAnalyzerView: View {
                 drawWaterfall(context: context, size: size)
             case .threeD:
                 draw3D(context: context, size: size)
+            case .goniometer:
+                GoniometerRenderer.draw(context: context, size: size, phase: phase)
             }
         }
         .overlay {
@@ -601,17 +608,6 @@ struct SpectrumAnalyzerView: View {
         }
     }
 
-    /// Linear amplitude -> dBFS string, floored at -60 dB ("silence").
-    private static func dBFS(_ linear: Float) -> String {
-        guard linear > 1e-5 else { return "-∞ dB" }
-        let db = 20 * log10(Double(linear))
-        return String(format: "%.1f dB", max(db, -60))
-    }
-
-    private static func crestText(_ crest: Float) -> String {
-        String(format: "%.1f dB", 20 * log10(Double(crest)))
-    }
-
     // MARK: - Empty states
 
     @ViewBuilder private var emptyState: some View {
@@ -645,6 +641,8 @@ struct SpectrumAnalyzerView: View {
         let next = playbackManager.audioPlayer.spectrum
         snapshot = next
         levels = playbackManager.audioPlayer.levels
+        // Only copy the Lissajous trail while it is on screen.
+        phase = mode == .goniometer ? playbackManager.audioPlayer.phase : nil
         guard mode == .waterfall || mode == .threeD else { return }
         let now = Date()
         guard let next else {
@@ -678,8 +676,23 @@ struct SpectrumAnalyzerView: View {
             rows3D.removeFirst()
         }
     }
+}
 
-    private static func rateLabel(_ snapshot: SpectrumSnapshot) -> String {
+// MARK: - Formatting helpers
+
+extension SpectrumAnalyzerView {
+    /// Linear amplitude -> dBFS string, floored at -60 dB ("silence").
+    static func dBFS(_ linear: Float) -> String {
+        guard linear > 1e-5 else { return "-∞ dB" }
+        let db = 20 * log10(Double(linear))
+        return String(format: "%.1f dB", max(db, -60))
+    }
+
+    static func crestText(_ crest: Float) -> String {
+        String(format: "%.1f dB", 20 * log10(Double(crest)))
+    }
+
+    static func rateLabel(_ snapshot: SpectrumSnapshot) -> String {
         guard snapshot.decodedFromDSD else {
             return rateText(snapshot.sampleRate)
         }
@@ -688,7 +701,7 @@ struct SpectrumAnalyzerView: View {
         return "DSD\(speed) · decoded \(rateText(snapshot.sampleRate))"
     }
 
-    private static func rateText(_ rate: Double) -> String {
+    static func rateText(_ rate: Double) -> String {
         if rate >= 1_000_000 {
             return String(format: "%.3g MHz", rate / 1_000_000)
         }
