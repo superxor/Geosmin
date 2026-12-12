@@ -15,6 +15,9 @@ public struct SpectrumSnapshot: Sendable {
     public let decodedFromDSD: Bool
     /// Underlying DSD rate when `decodedFromDSD`, else 0.
     public let dsdRate: Double
+    /// Monotonic publish counter; increments once per analysed frame. The UI
+    /// uses it to tell a fresh frame from a re-read of the same slot.
+    public let generation: Int64
 }
 
 /// One published loudness frame: true-peak, short-window RMS and crest factor,
@@ -34,12 +37,13 @@ public struct LevelSnapshot: Sendable {
 ///
 /// The render callback feeds it the exact samples the DAC is about to play;
 /// it converts them to mono floats, runs a 2048-point FFT behind a Hann
-/// window, folds the result into 64 log-spaced bands and publishes the frame
+/// window, folds the result into 128 log-spaced bands and publishes the frame
 /// through a round-robin slot array. Everything on the audio-thread side is
 /// preallocated: no locks, no heap allocation, no syscalls in `feed`. The UI
 /// polls `snapshot()` from the main thread and copies the latest published
 /// slot; a slot is only rewritten eight generations later, so the copy can
-/// never race a write in practice.
+/// never race a write in practice. The snapshot carries the publish
+/// generation so the UI can append history columns without duplicates.
 ///
 /// DoP transport is decoded like the DAC decodes it: the 1-bit stream is
 /// stripped of markers, low-passed and decimated to a PCM-rate buffer, so the
@@ -48,7 +52,7 @@ public struct LevelSnapshot: Sendable {
 public final class SpectrumAnalyzer: @unchecked Sendable {
     // MARK: - Tunables
 
-    private static let bandCount = 64
+    private static let bandCount = 128
     private static let fftSize = 2048
     private static let slotCount = 8
     private static let minFrequency = 20.0
@@ -564,7 +568,8 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
             minFrequency: SpectrumAnalyzer.minFrequency,
             maxFrequency: sampleRate / 2,
             decodedFromDSD: isDoP,
-            dsdRate: isDoP ? dsdRate : 0
+            dsdRate: isDoP ? dsdRate : 0,
+            generation: generation
         )
     }
 
