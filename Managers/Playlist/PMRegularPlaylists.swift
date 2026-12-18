@@ -136,12 +136,14 @@ extension PlaylistManager {
                     if let dbManager = libraryManager?.databaseManager {
                         try await dbManager.updatePlaylistMetadata(updatedPlaylist)
 
-                        if let pinnedIndex = libraryManager?.pinnedItems.firstIndex(where: {
-                            $0.itemType == .playlist && $0.playlistId == playlist.id
-                        }) {
-                            await MainActor.run {
-                                libraryManager?.pinnedItems[pinnedIndex].displayName = newName
-                            }
+                        // Re-resolve the pin inside the main hop: pinnedItems is
+                        // main-owned state and the index captured off-main can be
+                        // stale (or out of bounds) by the time this runs.
+                        await MainActor.run {
+                            guard let pinnedIndex = libraryManager?.pinnedItems.firstIndex(where: {
+                                $0.itemType == .playlist && $0.playlistId == playlist.id
+                            }) else { return }
+                            libraryManager?.pinnedItems[pinnedIndex].displayName = newName
                         }
                     }
                 } catch {
@@ -152,22 +154,31 @@ extension PlaylistManager {
     }
     
     internal func addTrackToRegularPlaylist(track: Track, playlistID: UUID) async {
-        guard let index = playlists.firstIndex(where: { $0.id == playlistID }),
-              playlists[index].type == .regular,
-              playlists[index].isContentEditable else {
+        // Validate on the main thread: `playlists` is @Published state main owns
+        // and this async function runs on the cooperative pool. Every hop below
+        // re-fetches the index by id - the playlist can be deleted or reordered
+        // across the database awaits, which would trap a captured index.
+        let canEdit: Bool = await MainActor.run {
+            guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return false }
+            return playlists[index].type == .regular && playlists[index].isContentEditable
+        }
+        guard canEdit else {
             Logger.warning("Cannot add to this playlist")
             return
         }
 
         await MainActor.run {
+            guard let index = self.playlists.firstIndex(where: { $0.id == playlistID }) else { return }
             if self.playlists[index].tracks.isEmpty, let dbManager = libraryManager?.databaseManager {
                 self.playlists[index].tracks = dbManager.loadTracksForPlaylist(playlistID)
             }
         }
 
-        // Check if track already exists
-        let alreadyExists = await MainActor.run {
-            self.playlists[index].tracks.contains { $0.trackId == track.trackId }
+        // Check if track already exists. A playlist that vanished in the
+        // meantime counts as "done" - there is nothing left to update.
+        let alreadyExists: Bool = await MainActor.run {
+            guard let index = self.playlists.firstIndex(where: { $0.id == playlistID }) else { return true }
+            return self.playlists[index].tracks.contains { $0.trackId == track.trackId }
         }
         
         if alreadyExists {
@@ -177,6 +188,7 @@ extension PlaylistManager {
 
         // Add track on main thread with playlist-specific dateAdded
         await MainActor.run {
+            guard let index = self.playlists.firstIndex(where: { $0.id == playlistID }) else { return }
             var playlistTrack = track
             playlistTrack.dateAdded = Date()
             self.playlists[index].addTrack(playlistTrack)
@@ -189,6 +201,7 @@ extension PlaylistManager {
             if !success {
                 // Revert change on main thread
                 await MainActor.run {
+                    guard let index = self.playlists.firstIndex(where: { $0.id == playlistID }) else { return }
                     self.playlists[index].removeTrack(track)
                 }
             }
@@ -196,9 +209,14 @@ extension PlaylistManager {
     }
     
     internal func removeTrackFromRegularPlaylist(track: Track, playlistID: UUID) async {
-        guard let index = playlists.firstIndex(where: { $0.id == playlistID }),
-              playlists[index].type == .regular,
-              playlists[index].isContentEditable,
+        // Validate on the main thread and re-fetch the index inside every hop
+        // below: the playlist can be deleted or reordered across the database
+        // await, which would trap a captured index.
+        let canEdit: Bool = await MainActor.run {
+            guard let index = playlists.firstIndex(where: { $0.id == playlistID }) else { return false }
+            return playlists[index].type == .regular && playlists[index].isContentEditable
+        }
+        guard canEdit,
               let dbManager = libraryManager?.databaseManager,
               let trackId = track.trackId else {
             Logger.warning("Cannot remove from this playlist")
@@ -207,6 +225,7 @@ extension PlaylistManager {
 
         // Perform the track removal on main thread
         await MainActor.run {
+            guard let index = self.playlists.firstIndex(where: { $0.id == playlistID }) else { return }
             self.playlists[index].removeTrack(track)
             self.playlists[index].trackCount = self.playlists[index].tracks.count
         }
@@ -217,6 +236,7 @@ extension PlaylistManager {
         } catch {
             Logger.error("Failed to save playlist: \(error)")
             await MainActor.run {
+                guard let index = self.playlists.firstIndex(where: { $0.id == playlistID }) else { return }
                 self.playlists[index].addTrack(track)
                 self.playlists[index].trackCount = self.playlists[index].tracks.count
             }
