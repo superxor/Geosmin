@@ -1054,9 +1054,29 @@ extension CrescendoPlaybackBackend {
            wrappedId == pending.physicalEntryId
                || (wrappedId == nil && player.currentEntryId?.id == pending.physicalEntryId.id) {
             pendingCueSeek = nil
-            _ = player.seek(to: pending.targetTime)
-            if pending.autoResume {
-                player.resume()
+            if player.seek(to: pending.targetTime) {
+                if pending.autoResume {
+                    player.resume()
+                    return
+                }
+            } else {
+                // The initial CUE position could not be set. Resuming - or
+                // simply staying put - would play the backing file from 0:
+                // the album opening instead of the requested track. The old
+                // code discarded the Bool and let that happen silently.
+                // Surface the failure and stop the entry instead. The hop
+                // off this delegate callback keeps player.stop() from
+                // re-entering handleStateChange synchronously.
+                Logger.error("Initial CUE seek to \(pending.targetTime)s failed for entry \(pending.physicalEntryId.id)")
+                let failedEntryId = pending.physicalEntryId
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.physicalEntryId == failedEntryId else { return }
+                    NotificationManager.shared.addMessage(
+                        .error,
+                        String(localized: "Could not start this track at its CUE position")
+                    )
+                    self.stopOnMain()
+                }
                 return
             }
         }
