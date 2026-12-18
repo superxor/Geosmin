@@ -77,7 +77,11 @@ struct SpectrumAnalyzerView: View {
     /// into the heat LUT, batched into brightness buckets per depth strip.
     private static let brightnessLevels = 8
 
-    private let timer = Timer.publish(every: 1.0 / 60.0, on: .main, in: .common).autoconnect()
+    /// 60 Hz poll interval. Replaces the old `Timer.publish(...).autoconnect()`
+    /// `let` property: SwiftUI re-initializes the view struct on every
+    /// re-render, which recreated - and autoconnect() restarted - a timer
+    /// each time. The `.task` loop below is bound to the view's lifetime.
+    private static let pollIntervalNanoseconds: UInt64 = 16_666_667
 
     /// Frequency grid lines, Hz. Filtered against the live Nyquist.
     private static let gridFrequencies: [Double] = [
@@ -94,7 +98,13 @@ struct SpectrumAnalyzerView: View {
         .frame(minWidth: 520, minHeight: 280)
         .background(Color(red: 0.05, green: 0.06, blue: 0.09))
         .onAppear(perform: poll)
-        .onReceive(timer) { _ in poll() }
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: Self.pollIntervalNanoseconds) }
+                catch { return }
+                await MainActor.run { poll() }
+            }
+        }
     }
 
     // MARK: - Header

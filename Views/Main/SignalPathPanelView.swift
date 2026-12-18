@@ -58,8 +58,14 @@ struct SignalPathPanelView: View {
         .padding(14)
         .frame(width: 320)
         .onAppear(perform: refresh)
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
-            refresh()
+        .task {
+            // Same defect class as the `let timer` properties elsewhere: an
+            // inline Timer.publish in body is recreated on every re-render.
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) }
+                catch { return }
+                await MainActor.run { refresh() }
+            }
         }
     }
 

@@ -20,7 +20,10 @@ struct RingFillSparkline: View {
     @State private var samples: [Double] = []
     @State private var currentFill: Double = 0
 
-    private let timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+    /// 10 Hz sample interval; see SpectrumAnalyzerView for why this is a
+    /// `.task` loop instead of a `Timer.publish(...).autoconnect()` property
+    /// (struct re-initialization recreated the timer on every re-render).
+    private static let sampleIntervalNanoseconds: UInt64 = 100_000_000
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -39,7 +42,13 @@ struct RingFillSparkline: View {
             }
             .frame(height: 34)
         }
-        .onReceive(timer) { _ in sample() }
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: Self.sampleIntervalNanoseconds) }
+                catch { return }
+                await MainActor.run { sample() }
+            }
+        }
         .onAppear(perform: sample)
     }
 
