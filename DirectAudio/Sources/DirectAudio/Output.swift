@@ -64,7 +64,28 @@ public final class DirectOutput: @unchecked Sendable {
         _state = value
         stateLock.unlock()
     }
-    public private(set) var signal: DirectSignal?
+    /// Written under `lock` (start, segment advance) and read by the decode
+    /// thread plus app code polling `currentStreamFormat`. A multi-word struct
+    /// (two Strings inside) torn across threads is undefined behavior, and
+    /// the accesses were inconsistent: some under `lock`, some bare. Guard
+    /// every access with a dedicated lock, mirroring `state`. Lock order is
+    /// `lock` -> `signalLock`; no path takes them in the reverse order, and
+    /// the render callback never touches `signal`.
+    private let signalLock = NSLock()
+    private var _signal: DirectSignal?
+
+    public var signal: DirectSignal? {
+        signalLock.lock()
+        defer { signalLock.unlock() }
+        return _signal
+    }
+
+    private func setSignal(_ value: DirectSignal?) {
+        signalLock.lock()
+        _signal = value
+        signalLock.unlock()
+    }
+
     /// Called on the decode thread. Return the next file to try. A file with the
     /// same rate and transport is spliced; anything else is remembered in
     /// `pendingURL` and playback stops so the caller can retune the DAC.
@@ -151,9 +172,27 @@ public final class DirectOutput: @unchecked Sendable {
         spectrumAnalyzer.resetLevelMeter()
     }
 
-    public init() {}
+    public init() {
+        pausedPtr.initialize(to: 0)
+    }
 
-    deinit { dopScratch.deallocate() }
+    deinit {
+        // Safety net: the IOProc refCon is an unretained pointer, so releasing
+        // this object while HAL still runs (no stop()/halt() call) would leave
+        // the render callback firing against freed memory - including the
+        // scratch buffer deallocated right below. Tear the callback down first.
+        // Every production path stops before release; the decode thread holds
+        // `self` strongly only inside decodeLoop, so it is already gone here.
+        // Hog release / mixer restore stay with stop(): they are policy, not
+        // memory safety.
+        if let procID {
+            AudioDeviceStop(deviceID, procID)
+            AudioDeviceDestroyIOProcID(deviceID, procID)
+        }
+        pausedPtr.deinitialize(count: 1)
+        pausedPtr.deallocate()
+        dopScratch.deallocate()
+    }
 
     private struct Segment {
         let id: String
@@ -170,7 +209,18 @@ public final class DirectOutput: @unchecked Sendable {
     private var ring = ByteRing(capacity: 8 * 1024 * 1024)
     private var thread: Thread?
     private var running = false
-    private var paused = false
+    /// Written by the control thread (start/pause/resume/halt) and read by the
+    /// render callback: a plain Bool there was a TSAN-confirmed data race
+    /// (halt <-> render). A heap single word accessed through the same
+    /// lock-free Atomic helpers as the integrity counters keeps the callback
+    /// lock-free and race-free; going through a heap pointer (rather than
+    /// withUnsafeMutablePointer on a stored property) also keeps TSAN's Swift
+    /// access-race detector quiet on the overlapping inout-style accesses.
+    private let pausedPtr = UnsafeMutablePointer<Int64>.allocate(capacity: 1)
+    private var paused: Bool {
+        get { Atomic.load(pausedPtr) != 0 }
+        set { Atomic.store(newValue ? 1 : 0, to: pausedPtr) }
+    }
     private let lock = NSLock()
     /// Held across a decode read and the queue write that follows it, so a seek
     /// cannot move the file between those two steps.
@@ -259,7 +309,7 @@ public final class DirectOutput: @unchecked Sendable {
             }
             self.source = source
             lock.lock()
-            signal = source.signal
+            setSignal(source.signal)
             isDoPTransport = source.signal.transport == "dop"
             segments = [Segment(
                 id: id,
@@ -651,7 +701,7 @@ public final class DirectOutput: @unchecked Sendable {
         while segments.count > 1 && readBytes >= segments[1].startByte {
             let finished = segments.removeFirst()
             let next = segments[0]
-            signal = next.signal
+            setSignal(next.signal)
             transitions.append((finished: finished, next: next))
         }
         lock.unlock()
