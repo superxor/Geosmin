@@ -261,7 +261,11 @@ final class PCMSource: SampleSource {
     }
 
     func seek(to seconds: Double) -> Bool {
-        let frame = Int64(max(0, seconds) * signal.sampleRate)
+        // Round to the nearest frame: Int64(...) truncates, so times whose
+        // product lands a hair below the integer (4.35 s * 44100 =
+        // 191834.99999999997) seeked one frame early. WavPackSource already
+        // rounds.
+        let frame = Int64((max(0, seconds) * signal.sampleRate).rounded())
         guard ExtAudioFileSeek(file, frame) == noErr else { return false }
         var tell: Int64 = 0
         ExtAudioFileTell(file, &tell)
@@ -368,7 +372,9 @@ final class DSDSource: SampleSource {
     }
 
     func seek(to seconds: Double) -> Bool {
-        var byte = Int(max(0, seconds) * Double(dsdRate) / 8)
+        // Nearest byte, not truncated (the word-boundary snap below limits
+        // the difference, but rounding is strictly closer).
+        var byte = Int((max(0, seconds) * Double(dsdRate) / 8).rounded())
         byte = min(byte, validBytes)
         // DoP frames are 16-bit words; keep the cursor on a word boundary.
         byteCursor = byte - (byte % 2)
