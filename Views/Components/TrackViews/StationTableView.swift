@@ -30,12 +30,10 @@ struct StationTableView: View {
     @State private var sortOrder: [KeyPathComparator<RadioStation>] = []
     @State private var hasInitializedCustomization = false
     @State private var columnCustomization: TableColumnCustomization<RadioStation> = {
-        if let data = UserDefaults.standard.data(forKey: "stationTableColumnCustomizationData"),
-           !data.isEmpty,
-           let decoded = try? JSONDecoder().decode(TableColumnCustomization<RadioStation>.self, from: data) {
-            return decoded
+        // Memoized: this closure re-runs on every struct re-creation.
+        stationColumnMemo.decoded(from: UserDefaults.standard.data(forKey: "stationTableColumnCustomizationData")) {
+            TableColumnCustomization<RadioStation>()
         }
-        return TableColumnCustomization<RadioStation>()
     }()
 
     var body: some View {
@@ -324,3 +322,7 @@ struct StationArtworkThumb: View {
         .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }
+
+// See TableColumnMemo in TrackTableView.swift: avoids re-decoding the
+// customization blob on every struct re-creation.
+private let stationColumnMemo = TableColumnMemo<TableColumnCustomization<RadioStation>>()

@@ -41,12 +41,10 @@ struct TrackTableView: View {
     @State private var isCustomSort: Bool = false
     @State private var hasInitializedCustomization = false
     @State private var columnCustomization: TableColumnCustomization<Track> = {
-        if let data = UserDefaults.standard.data(forKey: "trackTableColumnCustomizationData"),
-           !data.isEmpty,
-           let decoded = try? JSONDecoder().decode(TableColumnCustomization<Track>.self, from: data) {
-            return decoded
+        // Memoized: this closure re-runs on every struct re-creation.
+        trackColumnMemo.decoded(from: UserDefaults.standard.data(forKey: "trackTableColumnCustomizationData")) {
+            TableColumnCustomization<Track>()
         }
-        return TableColumnCustomization<Track>()
     }()
     
     @AppStorage("trackTableColumnCustomizationData")
@@ -940,3 +938,30 @@ extension Track {
         isFavorite ? 0 : 1
     }
 }
+
+/// Process-level decode memo for @State column-customization defaults.
+///
+/// SwiftUI re-runs a @State initial-value closure on every struct
+/// re-creation (the result is discarded after first adoption), so a naive
+/// UserDefaults + JSONDecoder default re-decoded the customization blob on
+/// every re-render of the hottest table in the app. The memo re-decodes
+/// only when the stored bytes actually changed. Access is main-thread-only
+/// (view initialization runs on main).
+final class TableColumnMemo<Value: Decodable> {
+    private var source: Data?
+    private var decodedValue: Value?
+
+    func decoded(from data: Data?, makeDefault: () -> Value) -> Value {
+        if data == source, let decodedValue { return decodedValue }
+        var result = makeDefault()
+        if let data, !data.isEmpty,
+           let decoded = try? JSONDecoder().decode(Value.self, from: data) {
+            result = decoded
+        }
+        source = data
+        decodedValue = result
+        return result
+    }
+}
+
+private let trackColumnMemo = TableColumnMemo<TableColumnCustomization<Track>>()
