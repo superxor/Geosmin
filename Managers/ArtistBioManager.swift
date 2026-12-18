@@ -48,10 +48,16 @@ class ArtistBioManager {
     // MARK: - Properties
 
     private var fetchTask: Task<Void, Never>?
-    private var lastMusicBrainzRequest: Date?
-    private var lastWikimediaRequest: Date?
-    private var lastTMDBRequest: Date?
-    private var lastLastFMRequest: Date?
+
+    // Rate-limit timestamps, keyed per service. Guarded by rateLimitLock:
+    // the background fetch (fetchMissingArtistImages, a Task.detached) and the
+    // image-picker search (searchAllImages) can call these concurrently on the
+    // shared singleton. They used to be four `lastXxxRequest` Date? properties
+    // mutated through an `inout` parameter - unsynchronized concurrent access,
+    // i.e. a data race that also let both callers read the same stale timestamp
+    // and fire together.
+    private let rateLimitLock = NSLock()
+    private var lastRequestTimes: [String: Date] = [:]
 
     private var tmdbReadAccessToken: String? {
         Bundle.main.object(forInfoDictionaryKey: "TMDB_READ_ACCESS_TOKEN") as? String
@@ -299,7 +305,7 @@ class ArtistBioManager {
     // MARK: - MusicBrainz / Wikidata Search
 
     private func searchMusicBrainzImages(name: String, limit: Int = 6) async throws -> [ImageResult] {
-        await waitForRateLimit(lastRequest: &lastMusicBrainzRequest, delay: MusicBrainz.rateLimitDelay)
+        await waitForRateLimit(key: "musicBrainz", delay: MusicBrainz.rateLimitDelay)
 
         guard var components = URLComponents(string: MusicBrainz.searchURL) else { return [] }
         components.queryItems = [
@@ -342,7 +348,7 @@ class ArtistBioManager {
 
     /// Fetch artist relationships from MusicBrainz to find Wikidata URL, then resolve image
     private func resolveImageViaMusicBrainz(mbid: String, artistName: String?, limit: Int) async throws -> ImageResult? {
-        await waitForRateLimit(lastRequest: &lastMusicBrainzRequest, delay: MusicBrainz.rateLimitDelay)
+        await waitForRateLimit(key: "musicBrainz", delay: MusicBrainz.rateLimitDelay)
 
         let lookupURLString = "\(MusicBrainz.searchURL)\(mbid)?inc=url-rels&fmt=json"
         guard let lookupURL = URL(string: lookupURLString) else { return nil }
@@ -379,7 +385,7 @@ class ArtistBioManager {
         // Extract QID from URL like "https://www.wikidata.org/wiki/Q2831"
         guard let qid = wikidataUrl.split(separator: "/").last.map(String.init) else { return nil }
 
-        await waitForRateLimit(lastRequest: &lastWikimediaRequest, delay: Wikidata.rateLimitDelay)
+        await waitForRateLimit(key: "wikidata", delay: Wikidata.rateLimitDelay)
 
         guard var components = URLComponents(string: Wikidata.apiURL) else { return nil }
         components.queryItems = [
@@ -434,7 +440,7 @@ class ArtistBioManager {
         guard let token = tmdbReadAccessToken, !token.isEmpty else { return [] }
 
         if limit == 1 {
-            await waitForRateLimit(lastRequest: &lastTMDBRequest, delay: TMDB.rateLimitDelay)
+            await waitForRateLimit(key: "tmdb", delay: TMDB.rateLimitDelay)
         }
 
         guard var components = URLComponents(string: TMDB.searchURL) else { return [] }
@@ -474,7 +480,7 @@ class ArtistBioManager {
     private func fetchArtistBio(name: String) async -> FetchOutcome<String> {
         guard let apiKey = lastfmApiKey, !apiKey.isEmpty else { return .missing }
 
-        await waitForRateLimit(lastRequest: &lastLastFMRequest, delay: LastFM.rateLimitDelay)
+        await waitForRateLimit(key: "lastFM", delay: LastFM.rateLimitDelay)
 
         guard var components = URLComponents(string: LastFM.apiBaseURL) else { return .missing }
         components.queryItems = [
@@ -588,14 +594,30 @@ class ArtistBioManager {
 
     // MARK: - Rate Limiting
 
-    private func waitForRateLimit(lastRequest: inout Date?, delay: TimeInterval) async {
-        if let last = lastRequest {
-            let elapsed = Date().timeIntervalSince(last)
-            let waitTime = delay - elapsed
+    // NSLock is not usable directly in an async context (no_async), so the
+    // lock-guarded reads/writes live in these synchronous helpers; the async
+    // waitForRateLimit calls them across their (non-suspending) critical
+    // sections. This keeps concurrent callers on the shared singleton from
+    // racing on the timestamps.
+    private func lastRequestTime(for key: String) -> Date? {
+        rateLimitLock.lock()
+        defer { rateLimitLock.unlock() }
+        return lastRequestTimes[key]
+    }
+
+    private func setLastRequestTime(_ date: Date, for key: String) {
+        rateLimitLock.lock()
+        defer { rateLimitLock.unlock() }
+        lastRequestTimes[key] = date
+    }
+
+    private func waitForRateLimit(key: String, delay: TimeInterval) async {
+        if let last = lastRequestTime(for: key) {
+            let waitTime = delay - Date().timeIntervalSince(last)
             if waitTime > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(waitTime * 1_000_000_000))
             }
         }
-        lastRequest = Date()
+        setLastRequestTime(Date(), for: key)
     }
 }
