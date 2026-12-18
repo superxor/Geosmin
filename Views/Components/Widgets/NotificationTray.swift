@@ -234,6 +234,12 @@ struct NotificationTray: View {
             } else {
                 // Delay hiding activity to prevent flicker
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    // Only hide if no activity resumed in the meantime:
+                    // back-to-back activities (folder refreshes, scan ->
+                    // migration, radio download after a scan) re-enter
+                    // isActivityInProgress before this closure fires, and
+                    // hiding then would blank the spinner mid-activity.
+                    guard !manager.isActivityInProgress else { return }
                     showingActivity = false
                 }
             }
