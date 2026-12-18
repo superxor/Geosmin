@@ -33,10 +33,14 @@ public struct TrackSourceLocator: Equatable, Sendable {
         case let .cue(trackNumber, startSeconds, endSeconds, cueFilename):
             var parts = [
                 "cue=\(trackNumber)",
-                String(format: "start=%.6f", max(0, startSeconds)),
+                // Interpolation rather than String(format: "%.6f"): Swift's
+                // Double interpolation is locale-independent by construction
+                // and round-trips exactly, while printf-style formatting is
+                // not guaranteed stable across Foundation versions/locales.
+                "start=\(max(0, startSeconds))",
             ]
             if let endSeconds {
-                parts.append(String(format: "end=%.6f", max(0, endSeconds)))
+                parts.append("end=\(max(0, endSeconds))")
             }
             if let cueFilename, !cueFilename.isEmpty,
                let encoded = cueFilename.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
