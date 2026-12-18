@@ -387,8 +387,11 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
             let base = data.bindMemory(to: UInt8.self, capacity: frames * 6)
             for frame in 0..<frames {
                 let o = frame * 6
-                let lw = UInt32(base[o + 1]) << 8 | UInt32(base[o])
-                let rw = UInt32(base[o + 4]) << 8 | UInt32(base[o + 3])
+                // Include the marker byte (o+2 / o+5) so the check below sees
+                // the full 24-bit word. Payload extraction reads only the low
+                // 16 bits, which are unaffected by this change.
+                let lw = UInt32(base[o + 2]) << 16 | UInt32(base[o + 1]) << 8 | UInt32(base[o])
+                let rw = UInt32(base[o + 5]) << 16 | UInt32(base[o + 4]) << 8 | UInt32(base[o + 3])
                 let expectedMarker: UInt32 = (dopMarkerPhase & 1) == 0 ? 0x05 : 0xFA
                 dopMarkerPhase = (dopMarkerPhase &+ 1) & 0x7FFF_FFFF
                 if (lw >> 16) != expectedMarker { violated += 1 }
