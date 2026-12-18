@@ -67,7 +67,7 @@ private struct ActivityAnimationRepresentable: NSViewRepresentable {
     @Binding var isAnimating: Bool
     
     func makeNSView(context: Context) -> NSView {
-        let containerView = NSView(frame: NSRect(x: 0, y: 0, width: size.dimensions, height: size.dimensions))
+        let containerView = ActivityContainerView(frame: NSRect(x: 0, y: 0, width: size.dimensions, height: size.dimensions))
         containerView.wantsLayer = true
         containerView.layer?.masksToBounds = false
         
@@ -81,6 +81,9 @@ private struct ActivityAnimationRepresentable: NSViewRepresentable {
             let iconLayer = createIconLayer()
             containerView.layer?.addSublayer(iconLayer)
             context.coordinator.iconLayer = iconLayer
+            // Weak ref so the container's backing-scale hook can keep the
+            // rasterized icon contents in sync with the window's display.
+            containerView.iconLayer = iconLayer
         }
         
         // Only start animations if actually animating
@@ -115,6 +118,21 @@ private struct ActivityAnimationRepresentable: NSViewRepresentable {
             progressLayer?.removeAllAnimations()
             iconLayer?.removeAllAnimations()
         }
+    }
+}
+
+/// Container whose icon layer tracks the window's backing scale. The icon
+/// layer's contentsScale is set once at creation (createIconLayer); without
+/// this hook the rasterized icon keeps that creation-time scale when the
+/// window moves to a display with a different one. Same defect class as the
+/// marquee text layer's frozen contentsScale.
+private final class ActivityContainerView: NSView {
+    weak var iconLayer: CALayer?
+    
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        guard let iconLayer else { return }
+        iconLayer.contentsScale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
     }
 }
 

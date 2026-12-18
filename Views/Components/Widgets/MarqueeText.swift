@@ -234,6 +234,18 @@ private class MarqueeNSView: NSView {
         
         textLayer?.foregroundColor = textForegroundColor(for: textColor)
     }
+    
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        
+        // contentsScale was set once at creation from NSScreen.main; the
+        // text layer must track the window's backing scale instead, or the
+        // marquee stays rasterized at the old scale when the window moves
+        // to a display with a different one (blurry on the denser screen).
+        // AppKit calls this hook on attach and on every backing change.
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+        textLayer?.contentsScale = scale
+    }
 }
 
 // MARK: - Preview
