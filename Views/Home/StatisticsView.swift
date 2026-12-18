@@ -14,6 +14,9 @@ struct StatisticsView: View {
     @EnvironmentObject var libraryManager: LibraryManager
     @State private var statistics: LibraryStatistics?
     @State private var isLoading = false
+    /// Set when a reload is requested while one is already running, so the
+    /// request is coalesced into a follow-up pass instead of being dropped.
+    @State private var reloadPending = false
 
     var body: some View {
         Group {
@@ -180,13 +183,26 @@ struct StatisticsView: View {
     // MARK: - Loading
 
     private func reload() {
-        guard !isLoading else { return }
+        guard !isLoading else {
+            // A library change landed while a load is in flight. Don't drop
+            // it (that would leave the view showing statistics computed
+            // before the change with nothing to re-trigger): coalesce it into
+            // one follow-up pass when the current load completes.
+            reloadPending = true
+            return
+        }
         isLoading = true
+        reloadPending = false
         Task.detached(priority: .utility) { [libraryManager] in
             let stats = libraryManager.databaseManager.loadLibraryStatistics()
             await MainActor.run {
                 self.statistics = stats
                 self.isLoading = false
+                // Pick up any change that arrived during the load.
+                if self.reloadPending {
+                    self.reloadPending = false
+                    self.reload()
+                }
             }
         }
     }
