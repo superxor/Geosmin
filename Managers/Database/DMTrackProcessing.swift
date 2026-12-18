@@ -123,7 +123,18 @@ extension DatabaseManager {
             try await dbQueue.write { [processResults] db in
                 for (track, metadata) in processResults.new {
                     do {
-                        try self.processNewTrack(track, metadata: metadata, in: db, cache: lookupCache)
+                        // Per-track savepoint: a mid-track failure (e.g. the
+                        // junction inserts after the track row) rolls back that
+                        // track's partial work instead of leaving it
+                        // half-ingested. The error is still swallowed per-track
+                        // (one bad track doesn't roll back the chunk) and
+                        // sibling tracks still commit. Because the rolled-back
+                        // track's path is no longer in the DB, the next scan
+                        // classifies it .new and retries it.
+                        try db.inSavepoint {
+                            try self.processNewTrack(track, metadata: metadata, in: db, cache: lookupCache)
+                            return .commit
+                        }
                     } catch {
                         Logger.error("Failed to add new track \(track.title): \(error)")
                     }
@@ -131,7 +142,13 @@ extension DatabaseManager {
 
                 for (track, metadata) in processResults.update {
                     do {
-                        try self.processUpdatedTrack(track, metadata: metadata, in: db, cache: lookupCache)
+                        // Same savepoint discipline for updates: processUpdatedTrack
+                        // clears then re-inserts the junction rows, so a mid-way
+                        // throw would otherwise strip a track's relations.
+                        try db.inSavepoint {
+                            try self.processUpdatedTrack(track, metadata: metadata, in: db, cache: lookupCache)
+                            return .commit
+                        }
                     } catch {
                         Logger.error("Failed to update track \(track.title): \(error)")
                     }
