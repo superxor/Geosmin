@@ -225,7 +225,17 @@ final class PCMSource: SampleSource {
         let buffer = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(frames * bytesPerFrame), mData: raw)
         var list = AudioBufferList(mNumberBuffers: 1, mBuffers: buffer)
         var count = UInt32(frames)
-        guard ExtAudioFileRead(file, &count, &list) == noErr, count > 0 else { return 0 }
+        let status = ExtAudioFileRead(file, &count, &list)
+        // ExtAudioFileRead returns noErr on success (count is 0 at EOF) and a
+        // negative OSStatus on error. The old guard collapsed both into 0, so
+        // a genuine decode error silently ended the track, indistinguishable
+        // from a clean finish. Log the error status, keep the graceful EOF
+        // return, and leave the decode loop's behavior untouched.
+        guard status == noErr else {
+            fputs("ExtAudioFileRead failed (\(status)) - treating as end of track\n", stderr)
+            return 0
+        }
+        guard count > 0 else { return 0 }  // clean EOF
         let n = Int(count)
         let stride = clientIsWide24 ? 4 : max(bits / 8, 1)
         for frame in 0..<n {

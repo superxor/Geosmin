@@ -84,6 +84,7 @@ final class SACDISOSource: SampleSource {
     var position: Double { csacd_get_position(reader) }
 
     private let reader: OpaquePointer
+    private let fileURL: URL
 
     init(url: URL, trackNumber: Int) throws {
         var err = [CChar](repeating: 0, count: 256)
@@ -92,6 +93,7 @@ final class SACDISOSource: SampleSource {
             throw DirectFailure(message: msg.isEmpty ? "Couldn't open SACD ISO track \(trackNumber)" : msg)
         }
         reader = handle
+        fileURL = url
         duration = csacd_get_duration(handle)
         signal = DirectSignal(
             sampleRate: 176_400, // DSD64 (2.8224 MHz) over DoP
@@ -111,6 +113,14 @@ final class SACDISOSource: SampleSource {
 
     func readDSD(left: UnsafeMutablePointer<UInt8>, right: UnsafeMutablePointer<UInt8>, count: Int) -> Int {
         let got = Int(csacd_read_dsd(reader, left, right, Int32(count)))
+        // csacd_read_dsd returns 0 at track EOF and < 0 on error (csacd.h).
+        // The old code collapsed both into 0, so a read error silently ended
+        // the track, indistinguishable from a clean finish. Keep the graceful
+        // EOF behavior (return 0) but make the error visible, matching the
+        // seek diagnostic in Source.swift.
+        if got < 0 {
+            fputs("SACD ISO read error (\(got)) in \(fileURL.lastPathComponent) - treating as end of track\n", stderr)
+        }
         return max(got, 0)
     }
 
