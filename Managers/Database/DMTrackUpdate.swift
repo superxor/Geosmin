@@ -42,20 +42,26 @@ extension DatabaseManager {
         }
     }
     
-    /// Updates a track's lyrics in extended_metadata
+    /// Updates a track's lyrics in extended_metadata.
+    /// Writes only that column: a whole-record update from the caller's
+    /// snapshot would silently revert play count, favorite, duplicate and
+    /// merge-flag changes made after the snapshot was fetched - the lyrics
+    /// save can happen minutes after the track was loaded.
     func updateTrackLyrics(for fullTrack: FullTrack, lyrics: String) async throws {
-        guard fullTrack.trackId != nil else {
+        guard let trackId = fullTrack.trackId else {
             throw DatabaseError.invalidTrackId
         }
         
-        var updatedTrack = fullTrack
-        var extendedMetadata = updatedTrack.extendedMetadata ?? ExtendedMetadata()
-        extendedMetadata.lyrics = lyrics
-        updatedTrack.extendedMetadata = extendedMetadata
+        var metadata = fullTrack.extendedMetadata ?? ExtendedMetadata()
+        metadata.lyrics = lyrics
+        // Snapshot to an immutable value so the write closure does not
+        // capture a mutable var, and write only this column.
+        let metadataJSON = metadata.toJSON()
         
-        let trackToSave = updatedTrack
-        try await dbQueue.write { db in
-            try trackToSave.update(db)
+        _ = try await dbQueue.write { db in
+            try FullTrack
+                .filter(FullTrack.Columns.trackId == trackId)
+                .updateAll(db, FullTrack.Columns.extendedMetadata.set(to: metadataJSON))
         }
     }
 }
