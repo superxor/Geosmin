@@ -67,6 +67,11 @@ struct PlaylistDetailView: View {
                 // Station collections build their cover from stations, not tracks.
                 guard !isStationCollection else { return }
                 let fresh = await playlist.warmArtworkCacheIfNeeded()
+                // The await suspends on a detached collage render that does
+                // not observe cancellation: when the user switches playlists
+                // this task gets cancelled, but it still resumes here and
+                // would write the OLD playlist's artwork over the new one.
+                guard !Task.isCancelled else { return }
                 // nil with empty tracks means "not loaded yet", not "no artwork"
                 if fresh == nil && playlist.tracks.isEmpty { return }
                 artworkData = fresh
