@@ -57,12 +57,18 @@ extension PlaylistManager {
                     )
                 }
                 
-                if let favoritesIndex = playlists.firstIndex(where: {
-                    $0.name == DefaultPlaylists.favorites && $0.type == .smart
-                }) {
+                // Resolve the Favorites playlist on the main thread: `playlists`
+                // is @Published state main mutates (and this async function runs
+                // off-main), and the detached reload must not subscript a
+                // captured index that can go stale (or out of bounds) before the
+                // task runs. Pass the value snapshot instead.
+                let favoritesPlaylist: Playlist? = await MainActor.run {
+                    playlists.first(where: { $0.name == DefaultPlaylists.favorites && $0.type == .smart })
+                }
+                if let favoritesPlaylist {
                     Task.detached(priority: .background) { [weak self] in
-                        guard let self = self else { return }
-                        await self.loadSmartPlaylistTracks(self.playlists[favoritesIndex])
+                        guard let self else { return }
+                        await self.loadSmartPlaylistTracks(favoritesPlaylist)
                     }
                 }
             }
