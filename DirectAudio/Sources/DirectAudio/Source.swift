@@ -473,6 +473,16 @@ final class DSDSource: SampleSource {
                     if child == "FS  ", cursor + 16 <= body.count {
                         rate = Int(body.subdata(in: cursor + 12..<cursor + 16).withUnsafeBytes { UInt32(bigEndian: $0.load(as: UInt32.self)) })
                     }
+                    if child == "CHNL", childSize >= 2, cursor + 14 <= body.count {
+                        // DSDIFF 1.5 spec 3.2.2: big-endian u16 channel count, then
+                        // one 4-byte channel ID per channel. This reader only handles
+                        // interleaved stereo; a multichannel file would play scrambled
+                        // with a doubled duration, so refuse it like the DSF parser does.
+                        let numChannels = Int(body.subdata(in: cursor + 12..<cursor + 14).withUnsafeBytes { UInt16(bigEndian: $0.load(as: UInt16.self)) })
+                        guard numChannels == 2 else {
+                            throw DirectFailure(message: "\(url.lastPathComponent) is not stereo DSD")
+                        }
+                    }
                     cursor += 12 + Int(childSize) + (childSize % 2 == 1 ? 1 : 0)
                 }
             } else if id == "DST " {
