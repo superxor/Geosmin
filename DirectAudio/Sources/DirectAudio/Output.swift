@@ -44,7 +44,26 @@ public enum DoPDiagnostics {
 }
 
 public final class DirectOutput: @unchecked Sendable {
-    public private(set) var state: String = "stopped"
+    // Written by the control thread and by the decode thread at track end,
+    // and read by observers (e.g. directplay's poll loop). A plain String
+    // assignment is two non-atomic stores — TSAN-confirmed torn access —
+    // so guard it with a dedicated lock. No caller holds `lock` or
+    // `reader.lock` across a state access, so there is no lock ordering
+    // to violate.
+    private let stateLock = NSLock()
+    private var _state = "stopped"
+
+    public var state: String {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _state
+    }
+
+    private func setState(_ value: String) {
+        stateLock.lock()
+        _state = value
+        stateLock.unlock()
+    }
     public private(set) var signal: DirectSignal?
     /// Called on the decode thread. Return the next file to try. A file with the
     /// same rate and transport is spliced; anything else is remembered in
@@ -254,7 +273,7 @@ public final class DirectOutput: @unchecked Sendable {
             try startHAL(source, device: device)
             running = true
             paused = false
-            state = "playing"
+            setState("playing")
             thread = Thread { [weak self] in self?.decodeLoop() }
             thread?.name = "DirectAudio decode"
             thread?.start()
@@ -283,14 +302,14 @@ public final class DirectOutput: @unchecked Sendable {
         lock.lock()
         paused = true
         lock.unlock()
-        state = "paused"
+        setState("paused")
     }
 
     public func resume() {
         lock.lock()
         paused = false
         lock.unlock()
-        state = "playing"
+        setState("playing")
     }
 
     public func stop() {
@@ -353,7 +372,7 @@ public final class DirectOutput: @unchecked Sendable {
         pendingURL = nil
         pendingEntryId = nil
         lock.unlock()
-        state = "stopped"
+        setState("stopped")
     }
 
     @discardableResult
@@ -541,7 +560,7 @@ public final class DirectOutput: @unchecked Sendable {
         running = false
         lock.unlock()
         if shouldFinish {
-            state = "stopped"
+            setState("stopped")
             let finished = onFinished
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
