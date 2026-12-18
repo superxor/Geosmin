@@ -104,7 +104,9 @@ extension DatabaseManager {
                     .fetchAll(db)
                 try self.populateAlbumArtworkForTracks(&tracks, db: db)
 
-                let positionByID = Dictionary(uniqueKeysWithValues: trackIds.enumerated().map { ($1, $0) })
+                // Uniquing rather than `uniqueKeysWithValues:`: duplicate ids in the
+                // input (a playlist can hold the same track twice) would trap.
+                let positionByID = Dictionary(trackIds.enumerated().map { ($1, $0) }) { first, _ in first }
                 tracks.sort { (positionByID[$0.trackId ?? -1] ?? .max) < (positionByID[$1.trackId ?? -1] ?? .max) }
                 return tracks
             }

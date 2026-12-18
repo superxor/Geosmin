@@ -215,7 +215,7 @@ final class PCMSource: SampleSource {
         let bytesPerFrame = (clientIsWide24 ? 4 : bits / 8) * channels
         let raw = UnsafeMutableRawPointer.allocate(byteCount: frames * bytesPerFrame, alignment: 16)
         defer { raw.deallocate() }
-        var buffer = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(frames * bytesPerFrame), mData: raw)
+        let buffer = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(frames * bytesPerFrame), mData: raw)
         var list = AudioBufferList(mNumberBuffers: 1, mBuffers: buffer)
         var count = UInt32(frames)
         guard ExtAudioFileRead(file, &count, &list) == noErr, count > 0 else { return 0 }

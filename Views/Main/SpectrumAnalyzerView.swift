@@ -11,6 +11,7 @@
 //
 
 import AppKit
+import Combine
 import DirectAudio
 import SwiftUI
 

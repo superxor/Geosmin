@@ -50,7 +50,12 @@ public enum AudioPlayerError: Error {
             // DirectFailure and friends carry the reason in `description`; the
             // default localizedDescription for a plain Error struct is just the
             // type name plus an ordinal, which made logs useless for diagnosis.
-            let detail = (error as? CustomStringConvertible)?.description ?? error.localizedDescription
+            // The cast is routed through `Any` on purpose: the compiler emits a
+            // false-positive "conditional cast always succeeds" warning for
+            // `any Error as? CustomStringConvertible`, even though plain errors
+            // really do fail the cast at runtime and need the fallback.
+            let anyError: Any = error
+            let detail = (anyError as? any CustomStringConvertible)?.description ?? error.localizedDescription
             return "Audio engine error: \(detail)"
         case .seekError:
             return "Failed to seek to position"

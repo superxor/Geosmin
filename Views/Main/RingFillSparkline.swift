@@ -8,6 +8,7 @@
 // it turns into an underrun. Direct mode only; hidden in shared mode.
 //
 
+import Combine
 import SwiftUI
 
 struct RingFillSparkline: View {

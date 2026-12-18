@@ -122,12 +122,14 @@ struct TrackTableView: View {
                     performBackgroundSort(with: sortOrder)
                 }
 
-                trackFavorites = Dictionary(uniqueKeysWithValues:
-                    newTracks.compactMap { track in
-                        guard let trackId = track.trackId else { return nil }
-                        return (trackId, track.isFavorite)
-                    }
-                )
+                // Uniquing rather than `uniqueKeysWithValues:`, which traps: a
+                // playlist can hold the same database track twice (mirrors
+                // TrackListView.refreshFavorites).
+                let favoritePairs = newTracks.compactMap { track -> (Int64, Bool)? in
+                    guard let trackId = track.trackId else { return nil }
+                    return (trackId, track.isFavorite)
+                }
+                trackFavorites = Dictionary(favoritePairs) { first, _ in first }
             }
             .onChange(of: selection) { oldValue, newValue in
                 guard oldValue != newValue, !newValue.isEmpty else { return }
