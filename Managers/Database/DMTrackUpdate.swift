@@ -31,6 +31,28 @@ extension DatabaseManager {
         }
     }
 
+    /// Atomic play-count increment. `playCount += 1` compiles to
+    /// `play_count = play_count + 1`, so concurrent increments - or any other
+    /// concurrent writer to the row (scan/sync) - cannot clobber the count the
+    /// way a read-modify-write (SELECT, then SET to a stale value+1) would.
+    /// Mirrors `incrementStationPlayCount`. Returns the new count, read inside
+    /// the same write transaction so it reflects this increment.
+    func incrementTrackPlayCount(trackId: Int64, lastPlayedDate: Date) async throws -> Int {
+        try await dbQueue.write { db in
+            try Track
+                .filter(Track.Columns.trackId == trackId)
+                .updateAll(
+                    db,
+                    Track.Columns.playCount += 1,
+                    Track.Columns.lastPlayedDate.set(to: lastPlayedDate)
+                )
+            return try Track
+                .filter(Track.Columns.trackId == trackId)
+                .select(Track.Columns.playCount, as: Int.self)
+                .fetchOne(db) ?? 0
+        }
+    }
+
     /// Batch update for track properties
     func updateTrack(_ track: Track) async throws {
         guard track.trackId != nil else {

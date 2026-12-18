@@ -118,13 +118,13 @@ extension PlaylistManager {
             }
 
             do {
-                let currentPlayCount = try await dbManager.getTrackPlayCount(trackId: trackId) ?? track.playCount
-                let newPlayCount = currentPlayCount + 1
                 let lastPlayedDate = Date()
 
-                try await dbManager.updatePlayingTrackMetadata(
+                // Atomic increment: the old read-then-write-absolute sequence
+                // spanned awaits, so two concurrent increments (or a scan/sync
+                // touching the row in between) lost one via a stale snapshot.
+                let newPlayCount = try await dbManager.incrementTrackPlayCount(
                     trackId: trackId,
-                    playCount: newPlayCount,
                     lastPlayedDate: lastPlayedDate
                 )
 
