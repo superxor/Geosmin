@@ -360,7 +360,12 @@ struct TrackDetailView: View {
         }
 
         if let rating = fullTrack.rating, rating > 0 {
-            items.append((String(localized: "Rating"), String(repeating: "★", count: rating) + String(repeating: "☆", count: 5 - rating)))
+            // Clamp before rendering: String(repeating:count:) with a negative
+            // count is a fatal error. The write path (normalizedRating) and the
+            // DB CHECK constraint keep ratings in 0-5 today, but display code
+            // must never trap on out-of-range data.
+            let filled = min(max(rating, 0), 5)
+            items.append((String(localized: "Rating"), String(repeating: "★", count: filled) + String(repeating: "☆", count: 5 - filled)))
         }
 
         if fullTrack.playCount > 0 {
