@@ -69,34 +69,39 @@ class RemoteCommandManager {
             return .success
         }
 
+        // MPRemoteCommandCenter does not document the delivery thread and
+        // sources disagree, so every handler below hops to main before
+        // touching playback state - the same contract togglePlayPause
+        // enforces internally. Status codes stay synchronous; the guards
+        // that decide "nothing to do" run on main inside the hop.
+
         // Add handler for next track command, refused while streaming: a stream is not a queue member.
         commandCenter.nextTrackCommand.addTarget { [weak playlistManager, weak audioPlayer] _ in
-            guard let playlistManager = playlistManager, audioPlayer?.currentStation == nil else {
-                return .commandFailed
+            DispatchQueue.main.async {
+                guard let playlistManager = playlistManager, audioPlayer?.currentStation == nil else { return }
+                playlistManager.playNextTrack()
             }
-
-            playlistManager.playNextTrack()
             return .success
         }
 
         // Add handler for previous track command
         commandCenter.previousTrackCommand.addTarget { [weak playlistManager, weak audioPlayer] _ in
-            guard let playlistManager = playlistManager, audioPlayer?.currentStation == nil else {
-                return .commandFailed
+            DispatchQueue.main.async {
+                guard let playlistManager = playlistManager, audioPlayer?.currentStation == nil else { return }
+                playlistManager.playPreviousTrack()
             }
-
-            playlistManager.playPreviousTrack()
             return .success
         }
 
         // Add handler for seeking
         commandCenter.changePlaybackPositionCommand.addTarget { [weak audioPlayer] event in
-            guard let audioPlayer = audioPlayer,
-                  let positionEvent = event as? MPChangePlaybackPositionCommandEvent else {
+            guard let positionEvent = event as? MPChangePlaybackPositionCommandEvent else {
                 return .commandFailed
             }
-
-            audioPlayer.seekTo(time: positionEvent.positionTime)
+            let positionTime = positionEvent.positionTime
+            DispatchQueue.main.async {
+                audioPlayer?.seekTo(time: positionTime)
+            }
             return .success
         }
     }
