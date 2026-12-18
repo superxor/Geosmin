@@ -22,6 +22,8 @@ struct TrackTableView: View {
     @State private var selection: Set<Track.ID> = []
     @State private var sortedTracks: [Track] = []
     @State private var artistTrackSections: [ArtistTrackSection] = []
+    /// Order-independent disc grouping cache, rebuilt when sortedTracks changes.
+    @State private var discGroupedTracks: [Int: [Track]] = [:]
     @State private var trackFavorites: [Int64: Bool] = [:]
     @State private var sortGeneration = 0
     @State private var artistGroupingGeneration = 0
@@ -137,6 +139,7 @@ struct TrackTableView: View {
             }
             .onChange(of: sortedTracks) {
                 rebuildArtistTrackSections()
+                rebuildDiscGroups()
             }
             .onChange(of: fallbackSortOrder) {
                 rebuildArtistTrackSections()
@@ -150,6 +153,7 @@ struct TrackTableView: View {
             .onAppear {
                 initializeSortedTracks()
                 rebuildArtistTrackSections()
+                rebuildDiscGroups()
                 hasInitializedCustomization = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .playEntityTracks)) { notification in
@@ -392,11 +396,14 @@ struct TrackTableView: View {
     }
 
     private var showsDiscGroups: Bool {
-        effectiveGrouping == .disc && discGroups.count > 1
+        effectiveGrouping == .disc && discGroupedTracks.count > 1
     }
 
     private var discGroups: [DiscGroup] {
-        Dictionary(grouping: sortedTracks, by: \.normalizedDiscNumber)
+        // The grouping comes from the cache (rebuilt when sortedTracks
+        // changes); the small disc-order sort is applied fresh on access so
+        // isDiscSortDescending can never see a stale order.
+        discGroupedTracks
             .map { DiscGroup(number: $0.key, tracks: $0.value) }
             .sorted { isDiscSortDescending ? $0.number > $1.number : $0.number < $1.number }
     }
@@ -418,6 +425,11 @@ struct TrackTableView: View {
     private var isDiscSortDescending: Bool {
         TrackSortField.detect(from: sortOrder) == .discNumber
             && !TrackSortField.isAscending(from: sortOrder)
+    }
+
+    /// Rebuilds the order-independent disc grouping cache from sortedTracks.
+    private func rebuildDiscGroups() {
+        discGroupedTracks = Dictionary(grouping: sortedTracks, by: \.normalizedDiscNumber)
     }
     
     // MARK: - Helper Methods
