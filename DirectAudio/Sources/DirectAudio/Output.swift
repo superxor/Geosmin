@@ -248,9 +248,22 @@ public final class DirectOutput: @unchecked Sendable {
     private var savedSystemOutput: AudioDeviceID?
 
     public var volume: Float {
-        get { hardwareVolume() }
+        get {
+            // Before the first start there is no device to read: report the
+            // pending level so UI and reality agree (the setter below keeps
+            // it for start()).
+            guard deviceID != 0 else { return pendingHardwareVolume ?? 1 }
+            return hardwareVolume()
+        }
         set { setHardwareVolume(newValue) }
     }
+
+    /// Level set while no device exists yet (fresh backend, before the first
+    /// start): the `deviceID != 0` guard in setHardwareVolume used to drop it
+    /// silently, so a backend switch or an early slider move lost the user's
+    /// volume. Control-thread only: the setter runs on the UI/control thread
+    /// and start() consumes it on the same thread.
+    private var pendingHardwareVolume: Float?
 
     public var progress: Double {
         advanceSegmentsIfNeeded()
@@ -328,6 +341,12 @@ public final class DirectOutput: @unchecked Sendable {
             )]
             lock.unlock()
             try startHAL(source, device: device)
+            // startHAL just set deviceID: apply any level the UI set before
+            // the device existed instead of dropping it.
+            if let pending = pendingHardwareVolume {
+                pendingHardwareVolume = nil
+                setHardwareVolume(pending)
+            }
             running = true
             paused = false
             setState("playing")
@@ -959,8 +978,12 @@ public final class DirectOutput: @unchecked Sendable {
     }
 
     private func setHardwareVolume(_ value: Float) {
-        guard deviceID != 0 else { return }
-        var scalar = Float32(min(max(value, 0), 1))
+        let clamped = min(max(value, 0), 1)
+        guard deviceID != 0 else {
+            pendingHardwareVolume = clamped
+            return
+        }
+        var scalar = Float32(clamped)
         for element: UInt32 in [1, 2] {
             var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar, mScope: kAudioObjectPropertyScopeOutput, mElement: element)
             guard AudioObjectHasProperty(deviceID, &address) else { continue }
