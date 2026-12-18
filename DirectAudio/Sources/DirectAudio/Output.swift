@@ -22,6 +22,13 @@ enum Atomic {
     static func store(_ value: Int64, to pointer: UnsafeMutablePointer<Int64>) {
         OSAtomicCompareAndSwap64Barrier(pointer.pointee, value, pointer)
     }
+
+    /// Compare-and-swap publish for the producer's ring index: fails (and
+    /// the caller drops the chunk) only if a concurrent reset() replaced
+    /// the expected value underneath it.
+    static func cas(_ pointer: UnsafeMutablePointer<Int64>, expected: Int64, desired: Int64) -> Bool {
+        OSAtomicCompareAndSwap64Barrier(expected, desired, pointer)
+    }
 }
 
 /// Diagnostic knobs for DoP packing experiments, set from `directplay` only.
@@ -415,7 +422,9 @@ public final class DirectOutput: @unchecked Sendable {
             Thread.sleep(forTimeInterval: 0.01)
         }
         thread = nil
-        ring.clear()
+        // Both producer and consumer are quiescent (IOProc destroyed above,
+        // decode thread joined) - the ring can take the direct reset.
+        ring.reset()
         source = nil
         lock.lock()
         segments.removeAll()
@@ -436,7 +445,9 @@ public final class DirectOutput: @unchecked Sendable {
         }
         guard let currentSeg = segments.first else {
             guard let source, source.seek(to: seconds) else { return false }
-            ring.clear()
+            // Producer is excluded (reader.lock held above); the consumer
+        // resyncs to this snapshot on its next callback.
+        ring.discardBuffered()
             return true
         }
         // If the decoder already spliced ahead to a successor track while the
@@ -452,7 +463,9 @@ public final class DirectOutput: @unchecked Sendable {
             targetSource = source
         }
         guard targetSource.seek(to: seconds) else { return false }
-        ring.clear()
+        // Producer is excluded (reader.lock held above); the consumer
+        // resyncs to this snapshot on its next callback.
+        ring.discardBuffered()
         let clampedSeconds = max(0, seconds)
         let offsetFrames = Int64(clampedSeconds * currentSeg.signal.sampleRate)
         segments = [Segment(
@@ -594,7 +607,13 @@ public final class DirectOutput: @unchecked Sendable {
                 if count < 2 {
                     reader.unlock()
                     if !splice(expectedSeekGen: gen) {
+                        // Under reader.lock like every other producer write:
+                        // seek's ring discard snapshots the write position
+                        // and relies on the producer being excluded across
+                        // it, or pre-seek silence could leak past the resync.
+                        reader.lock()
                         writeSilence(frames: 2048)
+                        reader.unlock()
                         if drain(expectedSeekGen: gen) { break }
                     }
                     continue
@@ -1266,90 +1285,3 @@ private extension DirectOutput {
 }
 
 private func DirectAudio_releaseHog(_ device: AudioDeviceID) { releaseHog(device) }
-
-private final class ByteRing: @unchecked Sendable {
-    private let storage: UnsafeMutableRawPointer
-    let capacity: Int
-    private var readIndex = 0
-    private var writeIndex = 0
-    private var lock = os_unfair_lock()
-
-    init(capacity: Int) {
-        var size = 1
-        while size < capacity { size <<= 1 }
-        self.capacity = size
-        storage = .allocate(byteCount: size, alignment: 16)
-        memset(storage, 0, size)
-    }
-
-    deinit { storage.deallocate() }
-
-    func write(_ bytes: [UInt8], offset: Int) -> Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        let used = writeIndex - readIndex
-        let free = capacity - used
-        let count = min(free, bytes.count - offset)
-        guard count > 0 else { return 0 }
-        let mask = capacity - 1
-        let start = writeIndex & mask
-        let first = min(count, capacity - start)
-        bytes.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return }
-            memcpy(storage.advanced(by: start), base.advanced(by: offset), first)
-            if count > first {
-                memcpy(storage, base.advanced(by: offset + first), count - first)
-            }
-        }
-        writeIndex += count
-        return count
-    }
-
-    func read(into destination: UnsafeMutableRawPointer, count: Int) -> Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        let available = writeIndex - readIndex
-        let n = min(available, count)
-        guard n > 0 else { return 0 }
-        let mask = capacity - 1
-        let start = readIndex & mask
-        let first = min(n, capacity - start)
-        memcpy(destination, storage.advanced(by: start), first)
-        if n > first {
-            memcpy(destination.advanced(by: first), storage, n - first)
-        }
-        readIndex += n
-        return n
-    }
-
-    var isEmpty: Bool {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        return writeIndex == readIndex
-    }
-
-    var count: Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        return writeIndex - readIndex
-    }
-
-    var totalRead: Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        return readIndex
-    }
-
-    var totalWritten: Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        return writeIndex
-    }
-
-    func clear() {
-        os_unfair_lock_lock(&lock)
-        readIndex = 0
-        writeIndex = 0
-        os_unfair_lock_unlock(&lock)
-    }
-}
