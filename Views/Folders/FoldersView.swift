@@ -16,6 +16,13 @@ struct FoldersView: View {
             NoMusicEmptyStateView(context: .localLibrary)
         } else {
             folderTracksView
+                .onAppear {
+                    // Tab switches recreate this view while ContentView's
+                    // selection binding survives with a stale FolderNode
+                    // instance: load its tracks now instead of waiting for an
+                    // onChange that may never fire.
+                    handleFolderNodeSelection(selectedFolderNode)
+                }
                 .onChange(of: selectedFolderNode) { _, newNode in
                     handleFolderNodeSelection(newNode)
                 }

@@ -103,11 +103,30 @@ struct FoldersSidebarView: View {
             self.folderNodes = nodes
             isLoadingHierarchy = false
 
-            // Select first node if none selected
-            if selectedNode == nil, let firstNode = nodes.first {
+            // FolderNode mints a fresh UUID per instance, so after a rebuild
+            // the previous selection is a stale object matching no node in the
+            // new tree: the sidebar would lose its highlight and FoldersView's
+            // onChange would never re-fire, leaving an empty content pane
+            // after a tab switch. Re-resolve the selection by URL against the
+            // new nodes; fall back to the first node when nothing matches.
+            if let currentSelection = selectedNode,
+               let match = FoldersSidebarView.findNode(in: nodes, url: currentSelection.url) {
+                if match !== currentSelection {
+                    selectedNode = match
+                }
+            } else if let firstNode = nodes.first {
                 selectedNode = firstNode
             }
         }
+    }
+
+    /// Depth-first search for the node with the given URL in a rebuilt tree.
+    private static func findNode(in nodes: [FolderNode], url: URL) -> FolderNode? {
+        for node in nodes {
+            if node.url == url { return node }
+            if let match = findNode(in: node.children, url: url) { return match }
+        }
+        return nil
     }
 }
 
