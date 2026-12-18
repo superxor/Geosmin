@@ -427,7 +427,20 @@ extension RegularPlaylistEditorSheet {
         Task {
             let tracks = libraryManager.databaseManager.loadTracksForPlaylist(playlistID)
             await MainActor.run {
-                playlistTracks = tracks
+                // Preserve anything staged while the fetch was in flight: the
+                // user can add tracks from the "Add" tab before the seed
+                // lands (nothing guards addTrack on load state), and a blind
+                // overwrite would silently wipe those staged additions - the
+                // save diff then persists a playlist without them. Before the
+                // fetch lands only additions are possible (no originals are
+                // displayed yet), so the merge keeps them - deduplicated
+                // against the fetched set - after the fetched tracks.
+                let fetchedIDs = Set(tracks.compactMap { $0.trackId })
+                let stagedDuringLoad = playlistTracks.filter { track in
+                    guard let id = track.trackId else { return false }
+                    return !fetchedIDs.contains(id)
+                }
+                playlistTracks = tracks + stagedDuringLoad
                 originalTrackIDs = Set(tracks.compactMap { $0.trackId })
             }
         }
