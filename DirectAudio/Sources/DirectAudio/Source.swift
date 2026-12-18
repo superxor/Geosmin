@@ -174,11 +174,17 @@ final class PCMSource: SampleSource {
         file = opened
         var fileFormat = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        // Every throw below happens before init completes, so deinit never
+        // runs and the opened handle must be released here explicitly.
         guard ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileDataFormat, &size, &fileFormat) == noErr else {
+            ExtAudioFileDispose(file)
             throw DirectFailure(message: "Couldn't read the format of \(url.lastPathComponent)")
         }
         let rate = fileFormat.mSampleRate
-        guard rate > 0 else { throw DirectFailure(message: "\(url.lastPathComponent) has no sample rate") }
+        guard rate > 0 else {
+            ExtAudioFileDispose(file)
+            throw DirectFailure(message: "\(url.lastPathComponent) has no sample rate")
+        }
         channels = max(Int(fileFormat.mChannelsPerFrame), 1)
         let sourceBits = Self.sourceBitDepth(file) ?? Int(fileFormat.mBitsPerChannel)
         let losslessIDs: Set<AudioFormatID> = [kAudioFormatLinearPCM, kAudioFormatFLAC, kAudioFormatAppleLossless]
@@ -204,6 +210,7 @@ final class PCMSource: SampleSource {
         clientIsWide24 = wide24
         let set = ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, UInt32(MemoryLayout<AudioStreamBasicDescription>.size), &client)
         guard set == noErr else {
+            ExtAudioFileDispose(file)
             throw DirectFailure(message: "Couldn't decode \(url.lastPathComponent) without converting it")
         }
         signal = DirectSignal(sampleRate: rate, channels: min(channels, 2), bitDepth: bits, bitPerfect: bitPerfect, transport: "pcm", dsdRate: nil)
