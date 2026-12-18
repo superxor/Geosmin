@@ -14,6 +14,25 @@ class DatabaseManager: ObservableObject {
     @Published var isScanning: Bool = false
     @Published var scanStatusMessage: String = ""
 
+    /// Number of concurrently running scans. `isScanning` is derived from this
+    /// (true while > 0) so one scan finishing cannot clear the flag while
+    /// another is still in flight - per-folder refreshes spawn unguarded
+    /// Tasks and can overlap. Mutated on the main actor only.
+    private var activeScanCount = 0
+
+    /// Record a scan starting. Call on the main actor.
+    func beginScan() {
+        activeScanCount += 1
+        isScanning = true
+    }
+
+    /// Record a scan finishing. Call on the main actor. `isScanning` stays
+    /// true until the last concurrent scan ends.
+    func endScan() {
+        activeScanCount = max(0, activeScanCount - 1)
+        isScanning = activeScanCount > 0
+    }
+
     let dbQueue: DatabaseQueue
     private let dbPath: String
     private var lastStatusUpdateTime: Date = .distantPast
@@ -128,6 +147,7 @@ class DatabaseManager: ObservableObject {
     /// Warning: This will delete all data!
     func resetDatabase() throws {
         Task { @MainActor in
+            self.activeScanCount = 0
             self.isScanning = false
             self.scanStatusMessage = ""
         }

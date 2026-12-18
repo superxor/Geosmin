@@ -123,7 +123,7 @@ extension DatabaseManager {
 
     func addFoldersAsync(_ urls: [URL], bookmarkDataMap: [URL: Data]) async throws -> [Folder] {
         await MainActor.run {
-            self.isScanning = true
+            self.beginScan()
             self.scanStatusMessage = String(localized: "Adding folders...")
         }
 
@@ -186,7 +186,7 @@ extension DatabaseManager {
         }
 
         await MainActor.run {
-            self.isScanning = false
+            self.endScan()
             self.scanStatusMessage = ""
             
             if isInitialScan {
@@ -228,7 +228,7 @@ extension DatabaseManager {
         Task {
             do {
                 await MainActor.run {
-                    self.isScanning = true
+                    self.beginScan()
                     self.scanStatusMessage = String(localized: "Refreshing \(folder.name)...")
                     if manageActivityIndicator {
                         NotificationManager.shared.startActivity(String(localized: "Refreshing \(folder.name)..."))
@@ -270,7 +270,7 @@ extension DatabaseManager {
                 try await cleanupOrphanedData()
 
                 await MainActor.run {
-                    self.isScanning = false
+                    self.endScan()
                     self.scanStatusMessage = ""
                     if manageActivityIndicator {
                         NotificationManager.shared.stopActivity()
@@ -279,7 +279,7 @@ extension DatabaseManager {
                 }
             } catch {
                 await MainActor.run {
-                    self.isScanning = false
+                    self.endScan()
                     self.scanStatusMessage = ""
                     if manageActivityIndicator {
                         NotificationManager.shared.stopActivity()
