@@ -58,9 +58,13 @@ struct LibrarySidebarView: View {
         .onChange(of: selectedFilterType) { _, newType in
             handleFilterTypeChange(newType)
         }
-        .onChange(of: libraryManager.tracks) {
-            updateFilteredItems()
-        }
+        // Deliberately no onChange(of: libraryManager.tracks): diffing the
+        // full array cost O(n) main-thread equality per publish for nothing -
+        // the items below come from the DB-backed category cache (every cache
+        // invalidation also posts libraryDataDidChange, handled below) or
+        // from searchResults (handled below, and reassigned wherever tracks
+        // is). Any future path that changes categories must keep that
+        // invariant rather than rely on diffing tracks.
         .onChange(of: sortAscending) {
             // Re-sort items when sort order changes
             updateFilteredItems()

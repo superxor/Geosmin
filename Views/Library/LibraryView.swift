@@ -46,9 +46,13 @@ struct LibraryView: View {
                 .onDisappear {
                     isViewReady = false
                 }
-                .onChange(of: libraryManager.tracks) { _, newTracks in
+                // The All item depends only on the count, and Track equality
+                // is id-only, so diffing the whole array could additionally
+                // fire on reorders that produce an identical item. Compare
+                // the count instead of the full track list.
+                .onChange(of: libraryManager.tracks.count) { _, newCount in
                     if let currentItem = selectedFilterItem, currentItem.isAllItem {
-                        selectedFilterItem = LibraryFilterItem.allItem(for: selectedFilterType, totalCount: newTracks.count)
+                        selectedFilterItem = LibraryFilterItem.allItem(for: selectedFilterType, totalCount: newCount)
                     }
                 }
                 .onChange(of: selectedFilterItem) {
