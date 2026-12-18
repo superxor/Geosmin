@@ -1110,8 +1110,13 @@ private func selectFormat(_ device: AudioDeviceID, rate: Double, bits: Int, dop:
     // 24-bit entries and their firmware only demodulates DoP at true 24-bit
     // width (wider containers decode to noise), so allow the 3-byte-per-channel
     // entries the normal >= 4-byte check would reject when riding DoP. PCM
-    // keeps the 4-byte floor.
-    let channelFloor: UInt32 = (dop || DoPDiagnostics.allow24BitPacked) ? 3 : 4
+    // keeps the 4-byte floor: writePCM/store left-justify each sample into a
+    // full 32-bit word and write 4 bytes per channel, so a 3-byte (24-bit
+    // packed) PCM slot would overrun into the neighbouring channel and drop
+    // the final sample. The 3-byte floor is therefore gated strictly on the
+    // DoP transport - not on DoPDiagnostics.allow24BitPacked, which would let
+    // a PCM track select a width the PCM writer cannot handle.
+    let channelFloor: UInt32 = dop ? 3 : 4
     let candidate = { (width: UInt32) in
         formats.filter { item in
             let format = item.mFormat
