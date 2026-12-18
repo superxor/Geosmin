@@ -886,7 +886,18 @@ extension DatabaseManager {
         protectedPaths: [String] = [],
         globalScanState: GlobalScanState? = nil
     ) async throws {
-        let existingTracks = getTracksForFolder(folderId)
+        // Maintenance fetch: deliberately NOT getTracksForFolder - that goes
+        // through lightweightRequest, which filters out duplicate-marked
+        // tracks while hideDuplicateTracks is on (the default). A
+        // duplicate-marked track whose file was deleted would never appear
+        // here, its row would survive every scan, and it would resurface as
+        // a ghost pointing at a deleted file whenever the user turns
+        // duplicate hiding off. Same lightweight columns, no display filter.
+        let existingTracks = try await dbQueue.read { db in
+            try Track.select(Track.lightweightSelection)
+                .filter(Track.Columns.folderId == folderId)
+                .fetchAll(db)
+        }
         let foundPathStrings = Set(foundPaths.map { $0.path })
         let tracksToRemove = existingTracks.filter { track in
             let path = track.url.path
