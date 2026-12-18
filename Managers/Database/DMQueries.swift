@@ -351,13 +351,18 @@ extension DatabaseManager {
 
     /// Get tracks where the filter value is contained (for multi-artist parsing)
     func getTracksByFilterTypeContaining(_ filterType: LibraryFilterType, value: String) -> [Track] {
+        // This is specifically for multi-artist fields. The fallback must run
+        // OUTSIDE the read below: getTracksByFilterType opens its own
+        // dbQueue.read, and GRDB fatals on reentrant access ("Database
+        // methods are not reentrant"). Both current callers guard on
+        // usesMultiArtistParsing before calling, so the branch is dead
+        // today - but a future caller that forgot the guard would crash the
+        // app instead of getting tracks.
+        guard filterType.usesMultiArtistParsing else {
+            return getTracksByFilterType(filterType, value: value)
+        }
         do {
             return try dbQueue.read { db in
-                // This is specifically for multi-artist fields
-                guard filterType.usesMultiArtistParsing else {
-                    return getTracksByFilterType(filterType, value: value)
-                }
-
                 // Find the artist (handles normalized name matching)
                 let normalizedSearchName = ArtistParser.normalizeArtistName(value)
 
