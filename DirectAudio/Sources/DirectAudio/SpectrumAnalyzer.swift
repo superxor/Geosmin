@@ -59,6 +59,12 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
     /// Analysed at most every ~12 ms regardless of callback size, so 768 kHz
     /// streams don't burn CPU on a 0.6 ms callback.
     private static let minAnalysisIntervalNs: UInt64 = 12_000_000
+    /// Upper bound on render-callback frames the DoP tap buffers are sized
+    /// for: 4x the largest buffer size `setBufferFrames` requests (2048 at
+    /// DoP rates). `configure` preallocates to this bound so the callback
+    /// never allocates; the lazy growth checks in `feedDoP` stay as a safety
+    /// net for exotic device configurations.
+    private static let maxTapFrames = 8192
 
     // MARK: - Audio-thread state (touched only by the render callback)
 
@@ -226,6 +232,21 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
             self.dsdDecoder = decoder
             self.sampleRate = decoder.outputRate
             self.pendingCount = 0
+            // Preallocate every DoP tap buffer to the maxTapFrames bound
+            // before the callback can run: the demod scratch, the pending
+            // decimation buffer (a leftover frame plus one callback's worth
+            // of DSD bytes), and the decoded PCM output. Without this, the
+            // first - and any oversize - callback allocated inside the
+            // render thread.
+            let tapBytes = SpectrumAnalyzer.maxTapFrames * 2
+            let dec = decoder.bytesPerOutputFrame
+            dsdLeftBytes = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: tapBytes)
+            dsdRightBytes = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: tapBytes)
+            pendingL = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: dec + tapBytes)
+            pendingR = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: dec + tapBytes)
+            let decodedFrames = tapBytes / dec + 2
+            decodedL = [Float](repeating: 0, count: decodedFrames)
+            decodedR = [Float](repeating: 0, count: decodedFrames)
         } else {
             self.isDoP = false
             self.dsdDecoder = nil
