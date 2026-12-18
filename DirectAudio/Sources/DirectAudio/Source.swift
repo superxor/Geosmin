@@ -323,7 +323,7 @@ final class DSDSource: SampleSource {
             transport: "dop",
             dsdRate: dsdRate
         )
-        duration = Double(validBytes * 8) / Double(dsdRate)
+        duration = Double(validBytes) * 8.0 / Double(dsdRate)
     }
 
     func readPCM(_ destination: UnsafeMutablePointer<Int32>, frames: Int) -> Int { 0 }
@@ -341,7 +341,7 @@ final class DSDSource: SampleSource {
                 right[i] = data[i * 2 + 1]
             }
             byteCursor += pairs
-            position = Double(byteCursor * 8) / Double(dsdRate)
+            position = Double(byteCursor) * 8.0 / Double(dsdRate)
             return pairs
         }
         var produced = 0
@@ -363,7 +363,7 @@ final class DSDSource: SampleSource {
             produced += n
             byteCursor += n
         }
-        position = Double(byteCursor * 8) / Double(dsdRate)
+        position = Double(byteCursor) * 8.0 / Double(dsdRate)
         return produced
     }
 
@@ -372,7 +372,7 @@ final class DSDSource: SampleSource {
         byte = min(byte, validBytes)
         // DoP frames are 16-bit words; keep the cursor on a word boundary.
         byteCursor = byte - (byte % 2)
-        position = Double(byteCursor * 8) / Double(dsdRate)
+        position = Double(byteCursor) * 8.0 / Double(dsdRate)
         return true
     }
 
@@ -425,7 +425,14 @@ final class DSDSource: SampleSource {
         guard header.subdata(in: 80..<84) == Data("data".utf8) else {
             throw DirectFailure(message: "\(url.lastPathComponent) has no DSD data chunk")
         }
-        // "data" id at 80, 8-byte size at 84, samples begin at 92.
+        // "data" id at 80, 8-byte size at 84, samples begin at 92. A declared
+        // sample count that exceeds the real file must produce an error, not an
+        // integer-conversion or *8 duration trap downstream.
+        if let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? Int, fileSize >= 92 {
+            guard samples / 8 <= UInt64(fileSize - 92) else {
+                throw DirectFailure(message: "\(url.lastPathComponent) has a malformed DSF header")
+            }
+        }
         return Parsed(handle: handle, rate: rate, blockSize: block, dataStart: 92, validBytes: Int(samples / 8))
     }
 
@@ -445,6 +452,11 @@ final class DSDSource: SampleSource {
             guard chunk.count == 12 else { break }
             let id = String(data: chunk.prefix(4), encoding: .ascii) ?? ""
             let size = chunk.subdata(in: 4..<12).withUnsafeBytes { UInt64(bigEndian: $0.load(as: UInt64.self)) }
+            // Malformed sizes must error cleanly, not trap the Int conversions
+            // (readData below, dataBytes, and the seek in the else branch).
+            guard size <= UInt64(Int.max) else {
+                throw DirectFailure(message: "\(url.lastPathComponent) has a malformed DSDIFF header")
+            }
             let start = handle.offsetInFile
             if id == "PROP" {
                 let body = handle.readData(ofLength: Int(size))
@@ -455,6 +467,9 @@ final class DSDSource: SampleSource {
                 while cursor + 12 <= body.count {
                     let child = String(data: body.subdata(in: cursor..<cursor + 4), encoding: .ascii) ?? ""
                     let childSize = body.subdata(in: cursor + 4..<cursor + 12).withUnsafeBytes { UInt64(bigEndian: $0.load(as: UInt64.self)) }
+                    guard childSize <= UInt64(Int.max) else {
+                        throw DirectFailure(message: "\(url.lastPathComponent) has a malformed DSDIFF header")
+                    }
                     if child == "FS  ", cursor + 16 <= body.count {
                         rate = Int(body.subdata(in: cursor + 12..<cursor + 16).withUnsafeBytes { UInt32(bigEndian: $0.load(as: UInt32.self)) })
                     }
@@ -465,6 +480,13 @@ final class DSDSource: SampleSource {
             } else if id == "DSD " {
                 dataStart = start
                 dataBytes = Int(size)
+                // The declared data length must fit in the real file, or the
+                // duration math downstream would be working on garbage.
+                if let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? Int, fileSize >= Int(dataStart) {
+                    guard UInt64(fileSize - Int(dataStart)) >= size else {
+                        throw DirectFailure(message: "\(url.lastPathComponent) has a malformed DSDIFF header")
+                    }
+                }
                 break
             } else {
                 try? handle.seek(toOffset: start + size + (size % 2 == 1 ? 1 : 0))
