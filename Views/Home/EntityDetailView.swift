@@ -465,50 +465,77 @@ extension EntityDetailView {
     private func loadTracks() {
         isLoading = true
 
-        let fetchedTracks: [Track]
+        // These fetches are synchronous GRDB reads that can span thousands
+        // of tracks plus artwork - keep them off the main thread, and guard
+        // against a stale completion if the user navigates mid-load.
+        let entityAtStart = entity
+        let pinnedAtStart = pinnedItem
+        let isAlbum = entity is AlbumEntity
+        let isArtist = entity is ArtistEntity
+        let isPerson = isPersonEntity
+        let albumEntity = entity as? AlbumEntity
+        let categoryEntity = entity as? CategoryEntity
 
-        // When pinnedItem is provided, use the unified pinned item track loader
-        if let pinnedItem = pinnedItem {
-            fetchedTracks = libraryManager.databaseManager.getTracksForPinnedItem(pinnedItem)
-        } else if entity is ArtistEntity {
-            fetchedTracks = libraryManager.databaseManager.getTracksForArtistEntity(entity.name)
-        } else if let albumEntity = entity as? AlbumEntity {
-            fetchedTracks = libraryManager.databaseManager.getTracksForAlbumEntity(albumEntity)
-        } else if let categoryEntity = entity as? CategoryEntity {
-            // Reached when a Discover genre/decade tile is opened, where no PinnedItem
-            // exists. Genres resolve via the denormalized `tracks.genre` column and
-            // decades via a year range; see DMQueries.getTracksByFilterType.
-            fetchedTracks = libraryManager.databaseManager.getTracksByFilterType(
-                categoryEntity.filterType,
-                value: categoryEntity.name
-            )
-        } else {
-            // FolderEntity only ever arrives through the pinned path above, which
-            // has its own loader; there is no path-based lookup here by design.
-            fetchedTracks = []
+        Task.detached(priority: .userInitiated) { [weak libraryManager] in
+            var fetchedTracks: [Track] = []
+            var fetchedBio: String?
+
+            if let libraryManager {
+                let db = libraryManager.databaseManager
+
+                // When pinnedItem is provided, use the unified pinned item track loader
+                if let pinnedAtStart {
+                    fetchedTracks = db.getTracksForPinnedItem(pinnedAtStart)
+                } else if isArtist {
+                    fetchedTracks = db.getTracksForArtistEntity(entityAtStart.name)
+                } else if let albumEntity {
+                    fetchedTracks = db.getTracksForAlbumEntity(albumEntity)
+                } else if let categoryEntity {
+                    // Reached when a Discover genre/decade tile is opened, where no PinnedItem
+                    // exists. Genres resolve via the denormalized `tracks.genre` column and
+                    // decades via a year range; see DMQueries.getTracksByFilterType.
+                    fetchedTracks = db.getTracksByFilterType(
+                        categoryEntity.filterType,
+                        value: categoryEntity.name
+                    )
+                }
+                // FolderEntity only ever arrives through the pinned path above, which
+                // has its own loader; there is no path-based lookup here by design.
+
+                // Load artist bio for person entities (artists, album artists, composers)
+                if isArtist {
+                    fetchedBio = db.getArtistBio(for: entityAtStart.name)
+                }
+            }
+
+            let globalSort = TrackSortPreferences.loadGlobal()
+            // Snapshot to immutable lets: capturing the mutable locals in the
+            // concurrently-executing closure is a Swift 6 error.
+            let resultTracks = fetchedTracks
+            let resultBio = fetchedBio
+
+            await MainActor.run {
+                // Stale guard: the entity or pin changed while the fetch ran;
+                // a newer loadTracks call owns the state.
+                guard entityAtStart.id == entity.id,
+                      pinnedAtStart?.id == pinnedItem?.id else { return }
+
+                self.tracks = resultTracks
+                self.artistBio = resultBio
+                self.globalFallbackSortOrder = globalSort
+
+                // Albums and people use local presentation ordering; everything else follows the global sort.
+                if isAlbum {
+                    self.trackTableSortOrder = Track.albumSortOrder
+                } else if isPerson {
+                    self.trackTableSortOrder = Track.artistSortOrder
+                } else {
+                    self.trackTableSortOrder = globalSort
+                }
+
+                self.isLoading = false
+            }
         }
-
-        globalFallbackSortOrder = TrackSortPreferences.loadGlobal()
-
-        // Albums and people use local presentation ordering; everything else follows the global sort.
-        if entity is AlbumEntity {
-            trackTableSortOrder = Track.albumSortOrder
-        } else if isPersonEntity {
-            trackTableSortOrder = Track.artistSortOrder
-        } else {
-            trackTableSortOrder = globalFallbackSortOrder
-        }
-
-        self.tracks = fetchedTracks
-
-        // Load artist bio for person entities (artists, album artists, composers)
-        if entity is ArtistEntity {
-            artistBio = libraryManager.databaseManager.getArtistBio(for: entity.name)
-        } else {
-            artistBio = nil
-        }
-
-        self.isLoading = false
     }
 
     private func pinEntity() {
