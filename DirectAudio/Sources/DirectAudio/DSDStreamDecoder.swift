@@ -38,6 +38,13 @@ public final class DSDStreamDecoder {
     private var carryRight = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: DSDStreamDecoder.filterBytes)
     private var stageLeft: [UInt8] = []
     private var stageRight: [UInt8] = []
+    /// Unprocessed input held back from the previous call: the
+    /// `byteCount % decimationBytes` remainder, or bytes past `maxFrames`.
+    /// Kept so an unaligned or short read is not silently dropped and the
+    /// FIR window stays continuous on the next call.
+    private var pendingLeft: [UInt8] = []
+    private var pendingRight: [UInt8] = []
+    private var pendingCount = 0
 
     public init(dsdRate: Double, targetOutputRate: Double = 88_200) {
         self.dsdRate = max(dsdRate, 1)
@@ -101,6 +108,7 @@ public final class DSDStreamDecoder {
             carryLeft[i] = DSDStreamDecoder.silenceByte
             carryRight[i] = DSDStreamDecoder.silenceByte
         }
+        pendingCount = 0
     }
 
     /// Filters `byteCount` DSD bytes per channel into up to `maxFrames` stereo
@@ -119,26 +127,48 @@ public final class DSDStreamDecoder {
     ) -> Int {
         guard maxFrames > 0, byteCount > 0 else { return 0 }
         let fb = DSDStreamDecoder.filterBytes
-        let needed = fb + byteCount
+
+        // Merge any leftover from the previous call with the new bytes.
+        let totalIn = pendingCount + byteCount
+        if pendingLeft.count < totalIn {
+            var grownL = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: totalIn)
+            var grownR = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: totalIn)
+            for i in 0..<pendingCount {
+                grownL[i] = pendingLeft[i]
+                grownR[i] = pendingRight[i]
+            }
+            pendingLeft = grownL
+            pendingRight = grownR
+        }
+        for i in 0..<byteCount {
+            pendingLeft[pendingCount + i] = left[i]
+            pendingRight[pendingCount + i] = right[i]
+        }
+
+        // Each output frame consumes decimationBytes new bytes; the FIR
+        // window (fb bytes) trails behind. Clamp to maxFrames so the caller
+        // never has to pre-align, and keep the rest for the next call.
+        let frames = min(totalIn / decimationBytes, maxFrames)
+        guard frames > 0 else {
+            pendingCount = totalIn
+            return 0
+        }
+        let consumed = frames * decimationBytes
+        let needed = fb + consumed
         if stageLeft.count < needed {
             stageLeft = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: needed)
             stageRight = [UInt8](repeating: DSDStreamDecoder.silenceByte, count: needed)
         }
 
-        // Slide the history into the front, then append the new bytes.
+        // Slide the history into the front, then append the consumed bytes.
         for i in 0..<fb {
             stageLeft[i] = carryLeft[i]
             stageRight[i] = carryRight[i]
         }
-        for i in 0..<byteCount {
-            stageLeft[fb + i] = left[i]
-            stageRight[fb + i] = right[i]
+        for i in 0..<consumed {
+            stageLeft[fb + i] = pendingLeft[i]
+            stageRight[fb + i] = pendingRight[i]
         }
-
-        // Each output frame consumes decimationBytes new bytes; the FIR window
-        // (fb bytes) trails behind, so frames = byteCount / decimationBytes.
-        let frames = byteCount / decimationBytes
-        guard frames > 0 else { return 0 }
 
         firTable.withUnsafeBufferPointer { lutBuf in
             stageLeft.withUnsafeBufferPointer { lBuf in
@@ -168,6 +198,14 @@ public final class DSDStreamDecoder {
             carryLeft[i] = src >= 0 && src < stageLeft.count ? stageLeft[src] : DSDStreamDecoder.silenceByte
             carryRight[i] = src >= 0 && src < stageRight.count ? stageRight[src] : DSDStreamDecoder.silenceByte
         }
+        // Slide any unprocessed input (remainder or maxFrames excess) to the
+        // front so the next call continues exactly where this one stopped.
+        let leftover = totalIn - consumed
+        for i in 0..<leftover {
+            pendingLeft[i] = pendingLeft[consumed + i]
+            pendingRight[i] = pendingRight[consumed + i]
+        }
+        pendingCount = leftover
         return frames
     }
 }
