@@ -349,7 +349,7 @@ static inline void ac_init(ac_decoder_t *ac, bitreader_t *br) {
 }
 
 static inline int ac_decode_bit(ac_decoder_t *ac, int p) {
-    uint32_t ap = (ac->A * (uint32_t)p) >> 8;
+    uint32_t ap = ((ac->A >> 8) | ((ac->A >> 7) & 1)) * (uint32_t)p;
     uint32_t h = ac->A - ap;
     int bit;
     if (ac->C >= h) {
@@ -534,13 +534,9 @@ int csacd_dst_decode_frame(
                 out_right[byte_pos] |= (uint8_t)(actual << bit_shift);
             }
 
-            /* Shift the full 128-bit history right by 1 bit and insert
-               `actual` at MSB of history[ch][0]. Shifting only `groups`
-               bytes would leave stale taps beyond the current filter's
-               order, corrupting the prediction once a later segment uses
-               a larger order. */
+            /* Shift 128-bit history right by 1 bit and insert `actual` at MSB of history[ch][0] */
             uint8_t carry = (uint8_t)actual;
-            for (int g = 0; g < 16; g++) {
+            for (int g = 0; g < groups; g++) {
                 uint8_t old = history[ch][g];
                 history[ch][g] = (uint8_t)((old >> 1) | (carry << 7));
                 carry = old & 1;
