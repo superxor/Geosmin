@@ -228,5 +228,17 @@ custom_rules:
     message: "Localize AppKit UI strings (menu item / alert / panel) with String(localized:)."
     severity: warning
 
+  localized_interpolated_sink_literal:
+    included: ".*\\.swift"
+    name: "Unlocalized Interpolated Sink Literal"
+    # A bare interpolated string literal passed to .help/.accessibilityLabel/
+    # .accessibilityHint/.accessibilityValue/.navigationTitle. Swift resolves
+    # these to the verbatim String overload, so "Play \(name)" is NOT
+    # localized - every runtime value becomes its own lookup key. Wrap in
+    # String(localized:) (keeps the %@ catalog key) or use Text(...).
+    regex: '\.(help|accessibilityLabel|accessibilityHint|accessibilityValue|navigationTitle)\(\s*"(?:[^"\\]|\\.)*\\\('
+    message: "Bare interpolated literal at a String-overload sink is not localized. Use String(localized:) or Text(...)."
+    severity: warning
+
 # Reporter type
 reporter: "xcode" # Use "json" for CI environments

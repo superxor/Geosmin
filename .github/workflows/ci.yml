@@ -87,6 +87,21 @@ jobs:
       - name: Verify vendored sources
         run: python3 Scripts/check-vendored.py
 
+  # Every localization-sink string literal in the app must have a catalog key
+  # (Xcode's extraction doesn't run during command-line builds, so the catalog
+  # drifts silently). Scripts/check-localization.py scans the sinks and fails
+  # on misses; deliberately-untranslatable literals are excluded in the script.
+  localization:
+    name: Localization Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Verify catalog completeness
+        run: python3 Scripts/check-localization.py
+
   # Single macOS job: compile once, analyze in the same pass.
   build-analyze:
     name: Build & Analyze (Debug)
