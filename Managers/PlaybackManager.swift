@@ -650,6 +650,11 @@ class PlaybackManager: NSObject, ObservableObject {
 
     /// Apply custom EQ gains
     /// - Parameter gains: Array of 10 Float values in dB
+    ///
+    /// Deliberately does NOT persist: the EQ view owns the defaults keys
+    /// ("customEQGains", "eqPreset"), because the same call serves the
+    /// anonymous custom slot, user-preset selection (which must not clobber
+    /// the slot), and builtin edits.
     func applyEQCustom(gains: [Float]) {
         guard gains.count == 10 else {
             Logger.warning("Invalid EQ gains array size: \(gains.count), expected 10")
@@ -660,8 +665,6 @@ class PlaybackManager: NSObject, ObservableObject {
         if !audioPlayer.isEQEnabled() {
             setEQEnabled(true)
         }
-        UserDefaults.standard.set(gains, forKey: "customEQGains")
-        UserDefaults.standard.set("custom", forKey: "eqPreset")
         Logger.info("Applied custom EQ gains via PlaybackManager")
     }
     
@@ -877,6 +880,19 @@ class PlaybackManager: NSObject, ObservableObject {
                    customGains.count == 10 {
                     audioPlayer.applyEQCustom(gains: customGains)
                     Logger.info("Restored custom EQ gains")
+                }
+            } else if presetRawValue.hasPrefix("user:"),
+                      let id = UUID(uuidString: String(presetRawValue.dropFirst("user:".count))),
+                      let preset = UserEQPresetStore.load().first(where: { $0.id == id }) {
+                // Restore a saved user preset by id (EqualizerView's store).
+                audioPlayer.applyEQCustom(gains: preset.sanitizedGains)
+                Logger.info("Restored user EQ preset: \(preset.name)")
+            } else if presetRawValue.hasPrefix("user:") {
+                // Stale user id - the preset is gone; the EQ view falls back
+                // to the custom slot, so the engine must match.
+                if let customGains = UserDefaults.standard.array(forKey: "customEQGains") as? [Float],
+                   customGains.count == 10 {
+                    audioPlayer.applyEQCustom(gains: customGains)
                 }
             } else {
                 // Restore preset
