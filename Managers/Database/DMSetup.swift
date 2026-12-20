@@ -117,6 +117,9 @@ extension DatabaseManager {
             t.column("review_source", .text)
             t.column("cover_art_url", .text)
             t.column("thumbnail_url", .text)
+            // When the online cover fetch last looked at this album (success or
+            // failure); one attempt per album, see AlbumCoverFetcher.
+            t.column("artwork_updated_at", .datetime)
 
             // External identifiers
             t.column("discogs_id", .text)

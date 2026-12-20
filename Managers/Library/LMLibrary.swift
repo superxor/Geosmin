@@ -207,6 +207,25 @@ extension LibraryManager {
         updateDiscoverArtistArtwork(name: name, artworkData: artworkData)
     }
 
+    /// Mirrors updateArtistEntityArtwork for the online album cover fetch:
+    /// refresh the cached album entity so grids/popovers show the new cover
+    /// without a library reload. Keyed by albumId (entities without one -
+    /// metadata-only groups - are rebuilt from tracks on the next refresh).
+    func updateAlbumEntityArtwork(albumId: Int64, artworkData: Data?) {
+        guard let index = cachedAlbumEntities.firstIndex(where: { $0.albumId == albumId }) else { return }
+        let old = cachedAlbumEntities[index]
+        cachedAlbumEntities[index] = AlbumEntity(
+            name: old.name,
+            trackCount: old.trackCount,
+            artworkData: artworkData,
+            albumId: old.albumId,
+            year: old.year,
+            duration: old.duration,
+            artistName: old.artistName,
+            dateAdded: old.dateAdded
+        )
+    }
+
     func refreshEntities(updateCounts: Bool = true) {
         invalidatePendingEntityLoad()
         entitiesLoaded = false
@@ -300,7 +319,10 @@ extension LibraryManager {
                 // Still retry missing artist info: it's independent of track changes,
                 // and this is the manual-refresh resume path for the offline breaker.
                 await MainActor.run { [weak self] in
-                    if let self { ArtistBioManager.shared.fetchMissingArtistImages(using: self) }
+                    if let self {
+                        ArtistBioManager.shared.fetchMissingArtistImages(using: self)
+                        AlbumCoverFetcher.shared.fetchMissingAlbumCovers(using: self)
+                    }
                 }
                 return
             }
@@ -388,7 +410,10 @@ extension LibraryManager {
                 // Retry missing artist info now the library is current; also how the
                 // breaker resumes while the app stays open (each refresh re-attempts
                 // unstamped artists). No-op when nothing's missing or the feature's off.
-                if let self { ArtistBioManager.shared.fetchMissingArtistImages(using: self) }
+                if let self {
+                    ArtistBioManager.shared.fetchMissingArtistImages(using: self)
+                    AlbumCoverFetcher.shared.fetchMissingAlbumCovers(using: self)
+                }
             }
 
             // Add notifications based on results

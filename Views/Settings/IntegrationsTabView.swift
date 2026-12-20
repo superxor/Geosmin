@@ -16,6 +16,9 @@ struct IntegrationsTabView: View {
     @AppStorage("artistInfoFetchEnabled")
     private var artistInfoFetchEnabled: Bool = false
 
+    @AppStorage("albumCoverFetchEnabled")
+    private var albumCoverFetchEnabled: Bool = false
+
     @AppStorage("artistInfoPeriodicRefreshEnabled")
     private var artistInfoPeriodicRefreshEnabled: Bool = false
 
@@ -205,6 +208,15 @@ struct IntegrationsTabView: View {
                 .onChange(of: artistInfoPeriodicRefreshEnabled) { _, enabled in
                     if enabled, let coordinator = AppCoordinator.shared {
                         ArtistBioManager.shared.fetchMissingArtistImages(using: coordinator.libraryManager)
+                    }
+                }
+
+            Toggle("Fetch missing album covers from internet", isOn: $albumCoverFetchEnabled)
+                // swiftlint:disable:next line_length
+                .help("Searches MusicBrainz for each album without artwork and downloads its cover from the Cover Art Archive. Sends album titles and artist names to MusicBrainz; each album is tried once, and the setting is off by default.")
+                .onChange(of: albumCoverFetchEnabled) { _, enabled in
+                    if enabled, let coordinator = AppCoordinator.shared {
+                        AlbumCoverFetcher.shared.fetchMissingAlbumCovers(using: coordinator.libraryManager)
                     }
                 }
         }

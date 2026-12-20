@@ -7,6 +7,9 @@ class Album: Identifiable, ObservableObject, FetchableRecord, PersistableRecord 
     let normalizedTitle: String
     var sortTitle: String?
     var artworkData: Data?
+    /// When the online cover fetch last looked at this album (success or
+    /// failure); nil means never attempted. See AlbumCoverFetcher.
+    var artworkUpdatedAt: Date?
 
     // Album metadata
     @Published var releaseDate: String?
@@ -68,6 +71,7 @@ class Album: Identifiable, ObservableObject, FetchableRecord, PersistableRecord 
         static let normalizedTitle = Column("normalized_title")
         static let sortTitle = Column("sort_title")
         static let artworkData = Column("artwork_data")
+        static let artworkUpdatedAt = Column("artwork_updated_at")
         static let releaseDate = Column("release_date")
         static let releaseYear = Column("release_year")
         static let albumType = Column("album_type")
@@ -98,6 +102,7 @@ class Album: Identifiable, ObservableObject, FetchableRecord, PersistableRecord 
         normalizedTitle = row[Columns.normalizedTitle]
         sortTitle = row[Columns.sortTitle]
         artworkData = row[Columns.artworkData]
+        artworkUpdatedAt = row[Columns.artworkUpdatedAt]
         releaseDate = row[Columns.releaseDate]
         releaseYear = row[Columns.releaseYear]
         albumType = row[Columns.albumType]
@@ -143,6 +148,7 @@ class Album: Identifiable, ObservableObject, FetchableRecord, PersistableRecord 
         container[Columns.reviewSource] = reviewSource
         container[Columns.coverArtUrl] = coverArtUrl
         container[Columns.thumbnailUrl] = thumbnailUrl
+        container[Columns.artworkUpdatedAt] = artworkUpdatedAt
         container[Columns.discogsId] = discogsId
         container[Columns.musicbrainzId] = musicbrainzId
         container[Columns.spotifyId] = spotifyId

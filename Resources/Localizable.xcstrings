@@ -11222,6 +11222,28 @@
           }
         }
       }
+    },
+    "Fetch missing album covers from internet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从网络获取缺失的专辑封面"
+          }
+        }
+      }
+    },
+    "Searches MusicBrainz for each album without artwork and downloads its cover from the Cover Art Archive. Sends album titles and artist names to MusicBrainz; each album is tried once, and the setting is off by default." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为每张没有封面的专辑在 MusicBrainz 中搜索，并从 Cover Art Archive 下载封面。会将专辑名和艺人名发送至 MusicBrainz；每张专辑仅尝试一次，此设置默认关闭。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

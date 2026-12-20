@@ -318,8 +318,16 @@ enum DatabaseMigrator {
             Logger.info("v18_add_dr_timeline migration completed")
         }
 
+        migrator.registerMigration("v19_add_album_artwork_updated_at") { db in
+            // Online cover fetch attempt marker (MusicBrainz/Cover Art Archive,
+            // opt-in): albums with no artwork and no attempt are fetch candidates;
+            // a stamped album is never re-queried, so failures stay quiet.
+            try db.addColumnIfNotExists(table: "albums", column: "artwork_updated_at", type: .datetime)
+            Logger.info("v19_add_album_artwork_updated_at migration completed")
+        }
+
         // MARK: - Future Migrations
-        // Add new migrations here as: migrator.registerMigration("v19_description") { db in ... }
+        // Add new migrations here as: migrator.registerMigration("v20_description") { db in ... }
 
         return migrator
     }

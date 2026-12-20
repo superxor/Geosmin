@@ -169,6 +169,7 @@ class LibraryManager: ObservableObject {
                 }
             }
             ArtistBioManager.shared.fetchMissingArtistImages(using: self)
+            AlbumCoverFetcher.shared.fetchMissingAlbumCovers(using: self)
         }
 
         // Observe auto-scan interval changes
@@ -525,8 +526,9 @@ class LibraryManager: ObservableObject {
 
             Logger.info("Initial scan completed, library fully loaded")
 
-            // Fetch artist images after scan
+            // Fetch artist images and album covers after scan
             ArtistBioManager.shared.fetchMissingArtistImages(using: self)
+            AlbumCoverFetcher.shared.fetchMissingAlbumCovers(using: self)
         }
     }
     
