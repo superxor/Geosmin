@@ -88,9 +88,21 @@ public protocol SampleSource: AnyObject {
     var signal: DirectSignal { get }
     var duration: Double { get }
     var position: Double { get }
+    /// Read errors since the source was opened: incremented whenever the
+    /// underlying decoder reports a failure instead of a clean end of file.
+    /// A track that ends with a nonzero count did not finish cleanly, and the
+    /// player can tell the listener about it. Accessed from the decode thread
+    /// (the same thread that calls the read methods), so implementations may
+    /// use plain stored properties.
+    var readErrorCount: Int64 { get }
     func readPCM(_ destination: UnsafeMutablePointer<Int32>, frames: Int) -> Int
     func readDSD(left: UnsafeMutablePointer<UInt8>, right: UnsafeMutablePointer<UInt8>, count: Int) -> Int
     func seek(to seconds: Double) -> Bool
+}
+
+extension SampleSource {
+    /// Sources that only ever end cleanly report no errors.
+    var readErrorCount: Int64 { 0 }
 }
 
 public enum DirectAudioDecoders {
@@ -160,6 +172,7 @@ final class PCMSource: SampleSource {
     let signal: DirectSignal
     let duration: Double
     private(set) var position: Double = 0
+    private(set) var readErrorCount: Int64 = 0
     private let file: ExtAudioFileRef
     private let channels: Int
     private let bits: Int
@@ -229,9 +242,11 @@ final class PCMSource: SampleSource {
         // ExtAudioFileRead returns noErr on success (count is 0 at EOF) and a
         // negative OSStatus on error. The old guard collapsed both into 0, so
         // a genuine decode error silently ended the track, indistinguishable
-        // from a clean finish. Log the error status, keep the graceful EOF
-        // return, and leave the decode loop's behavior untouched.
+        // from a clean finish. Count the error so the player can surface it,
+        // keep the graceful EOF return, and leave the decode loop's behavior
+        // untouched.
         guard status == noErr else {
+            readErrorCount += 1
             fputs("ExtAudioFileRead failed (\(status)) - treating as end of track\n", stderr)
             return 0
         }
@@ -291,6 +306,7 @@ final class DSDSource: SampleSource {
     let signal: DirectSignal
     let duration: Double
     private(set) var position: Double = 0
+    private(set) var readErrorCount: Int64 = 0
     private let handle: FileHandle
     private let dsdRate: Int
     private let blockSize: Int
@@ -349,6 +365,12 @@ final class DSDSource: SampleSource {
             guard n > 0 else { return 0 }
             try? handle.seek(toOffset: dataStart + UInt64(byteCursor * 2))
             let data = handle.readData(ofLength: n * 2)
+            // A short read inside the declared data range means the file is
+            // truncated or the handle failed - count it so the player can
+            // surface an early track end instead of passing it off as EOF.
+            if data.count < n * 2 {
+                readErrorCount += 1
+            }
             let pairs = data.count / 2
             for i in 0..<pairs {
                 left[i] = data[i * 2]
@@ -399,6 +421,12 @@ final class DSDSource: SampleSource {
             let offset = dataStart + UInt64(block * blockSize * 2)
             try? handle.seek(toOffset: offset)
             let data = handle.readData(ofLength: blockSize * 2)
+            // Short read inside the declared data range: truncated file or
+            // failed handle. The zero-padding below keeps playback graceful,
+            // but the count lets the player report an early track end.
+            if data.count < blockSize * 2 {
+                readErrorCount += 1
+            }
             var left = Data(count: blockSize)
             var right = Data(count: blockSize)
             for i in 0..<min(blockSize, data.count / 2) {
@@ -412,6 +440,9 @@ final class DSDSource: SampleSource {
             try? handle.seek(toOffset: offset)
             leftBlock = handle.readData(ofLength: blockSize)
             rightBlock = handle.readData(ofLength: blockSize)
+            if leftBlock.count < blockSize || rightBlock.count < blockSize {
+                readErrorCount += 1
+            }
         }
     }
 

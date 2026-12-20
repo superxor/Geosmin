@@ -5,6 +5,7 @@ final class WavPackSource: SampleSource {
     let signal: DirectSignal
     let duration: Double
     private(set) var position: Double = 0
+    private(set) var readErrorCount: Int64 = 0
 
     private let context: OpaquePointer
     private let channels: Int
@@ -13,6 +14,7 @@ final class WavPackSource: SampleSource {
     private let pcmRate: Double
     private let totalSamples: Int64
     private var currentSample: Int64 = 0
+    private var notedBitstreamErrors = 0
 
     init(url: URL) throws {
         var errorBuffer = [CChar](repeating: 0, count: 128)
@@ -88,6 +90,7 @@ final class WavPackSource: SampleSource {
         guard !isDSD, frames > 0 else { return 0 }
         if channels == 2 {
             let unpacked = Int(WavpackUnpackSamples(context, destination, UInt32(frames)))
+            noteBitstreamErrors()
             currentSample += Int64(unpacked)
             position = Double(currentSample) / pcmRate
             return unpacked
@@ -95,6 +98,7 @@ final class WavPackSource: SampleSource {
         let temp = UnsafeMutablePointer<Int32>.allocate(capacity: frames * channels)
         defer { temp.deallocate() }
         let unpacked = Int(WavpackUnpackSamples(context, temp, UInt32(frames)))
+        noteBitstreamErrors()
         for frame in 0..<unpacked {
             let base = frame * channels
             destination[frame * 2] = temp[base]
@@ -110,6 +114,7 @@ final class WavPackSource: SampleSource {
         let temp = UnsafeMutablePointer<Int32>.allocate(capacity: count * channels)
         defer { temp.deallocate() }
         let unpacked = Int(WavpackUnpackSamples(context, temp, UInt32(count)))
+        noteBitstreamErrors()
         for i in 0..<unpacked {
             let base = i * channels
             left[i] = UInt8(truncatingIfNeeded: temp[base])
@@ -118,6 +123,16 @@ final class WavPackSource: SampleSource {
         currentSample += Int64(unpacked)
         position = Double(currentSample * 8) / Double(dsdRate)
         return unpacked
+    }
+
+    /// WavpackUnpackSamples records bitstream errors on the context instead of
+    /// returning them; delta them so each corrupt frame is counted once.
+    private func noteBitstreamErrors() {
+        let errors = Int(WavpackGetNumErrors(context))
+        if errors > notedBitstreamErrors {
+            readErrorCount += Int64(errors - notedBitstreamErrors)
+            notedBitstreamErrors = errors
+        }
     }
 
     func seek(to seconds: Double) -> Bool {
@@ -147,6 +162,9 @@ final class RangeSampleSource: SampleSource {
     let signal: DirectSignal
     let duration: Double
     private(set) var position: Double = 0
+    /// Errors belong to the backing file, so CUE slices report whatever the
+    /// inner source saw.
+    var readErrorCount: Int64 { inner.readErrorCount }
 
     private let inner: SampleSource
     private let startUnits: Int64

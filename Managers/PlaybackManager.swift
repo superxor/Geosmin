@@ -878,49 +878,105 @@ class PlaybackManager: NSObject, ObservableObject {
 
 // MARK: - Progress-freeze watchdog
 
-/// Flags when the sampled engine position stops advancing while the engine
-/// still reports playing (see watchProgressForFreeze).
+/// Flags two distinct playback stalls (see watchProgressForFreeze):
+/// - a frozen position: the sampled engine position stops advancing while
+///   the engine still reports playing;
+/// - a zero-filled stall: the position keeps advancing (zero-filled render
+///   callbacks still move the ring's read cursor) while the underrun count
+///   climbs on consecutive samples - the output device is present but not
+///   draining audio.
 private final class ProgressFreezeWatchdog {
     enum Recovery {
         case none
         case reload
+        case notifyStall
     }
 
     private static let recoveryThreshold: TimeInterval = 3.0
+    /// Decoder warm-up (fresh track or resume) legitimately zero-fills for a
+    /// moment - slower still on network storage - so underrun climbs only
+    /// count toward a stall once this window has passed since the first
+    /// sample of the playing episode.
+    private static let stallGrace: TimeInterval = 6.0
 
+    // Freeze state.
     private var lastSampled: Double = -1
     private var frozenSince: TimeInterval?
     private var attemptedTrackURL: URL?
     private var attempts = 0
 
+    // Stall state: underruns climbing on consecutive samples.
+    private var lastUnderruns: Int?
+    private var stallingSince: TimeInterval?
+    private var stallGraceStart: TimeInterval = 0
+    private var stallAnnouncedFor: URL?
+
     /// Reloads once the position stays pinned past the threshold, then stands
-    /// down until progress moves or the track changes.
-    func check(sampled: Double, isPlaying: Bool, trackURL: URL?) -> Recovery {
-        guard sampled == lastSampled, isPlaying else {
+    /// down until progress moves or the track changes. Returns .notifyStall
+    /// once per track when zero-filled output climbs past the same threshold.
+    func check(sampled: Double, isPlaying: Bool, trackURL: URL?, underruns: Int?) -> Recovery {
+        let now = Date().timeIntervalSinceReferenceDate
+
+        // --- Freeze detector ---
+        if sampled == lastSampled, isPlaying {
+            if let frozenSince {
+                if now - frozenSince >= Self.recoveryThreshold, let trackURL {
+                    if trackURL != attemptedTrackURL {
+                        attemptedTrackURL = trackURL
+                        attempts = 0
+                    }
+                    attempts += 1
+                    // Restart the clock so a follow-up check also waits a full threshold.
+                    self.frozenSince = nil
+                    // One reload per stuck track, then stand down to avoid a restart loop.
+                    if attempts == 1 { return .reload }
+                }
+            } else {
+                self.frozenSince = now
+            }
+        } else {
             lastSampled = sampled
             frozenSince = nil
             attemptedTrackURL = nil
             attempts = 0
-            return .none
         }
 
-        let now = Date().timeIntervalSinceReferenceDate
-        guard let frozenSince else {
-            self.frozenSince = now
-            return .none
+        // --- Stall detector ---
+        // Zero-filled callbacks keep advancing the reported position, so the
+        // freeze detector never fires for them; the underrun count is the
+        // only signal. A climb on consecutive samples past the threshold is
+        // a device that stopped draining (suspended DAC, cable, coreaudiod).
+        // Seek dips and decoder warm-up climbs stop on their own, so they
+        // never reach the threshold.
+        if isPlaying, let underruns {
+            if lastUnderruns == nil || underruns < lastUnderruns! {
+                // First sample of this playing episode, or the counter was
+                // reset underneath us (fresh track): decoder warm-up
+                // legitimately zero-fills for a moment, so (re-)arm grace.
+                stallGraceStart = now
+            }
+            let rose = lastUnderruns.map { underruns > $0 } ?? false
+            if rose, now - stallGraceStart >= Self.stallGrace {
+                if let stallingSince {
+                    if now - stallingSince >= Self.recoveryThreshold,
+                       let trackURL, stallAnnouncedFor != trackURL {
+                        stallAnnouncedFor = trackURL
+                        self.stallingSince = nil
+                        return .notifyStall
+                    }
+                } else {
+                    stallingSince = now
+                }
+            } else if !rose {
+                stallingSince = nil
+            }
+            lastUnderruns = underruns
+        } else {
+            lastUnderruns = nil
+            stallingSince = nil
         }
-        guard now - frozenSince >= Self.recoveryThreshold, let trackURL else { return .none }
 
-        if trackURL != attemptedTrackURL {
-            attemptedTrackURL = trackURL
-            attempts = 0
-        }
-        attempts += 1
-        // Restart the clock so a follow-up check also waits a full threshold.
-        self.frozenSince = nil
-
-        // One reload per stuck track, then stand down to avoid a restart loop.
-        return attempts == 1 ? .reload : .none
+        return .none
     }
 }
 
@@ -928,9 +984,16 @@ private extension PlaybackManager {
     /// Crescendo can pin the reported position while audio keeps playing
     /// (CrescendoKit issues #4/#5). Reloading the track at the frozen position
     /// rebuilds the engine session and re-syncs audio + progress bar.
+    ///
+    /// A second Direct-mode failure mode keeps the position moving: render
+    /// callbacks that zero-fill still advance the ring's read cursor, so a
+    /// device that stopped draining looks like healthy playback to the freeze
+    /// detector. The watchdog reads the underrun climb instead and announces
+    /// it once per track.
     func watchProgressForFreeze(_ sampled: Double) {
         switch progressFreezeWatchdog.check(
-            sampled: sampled, isPlaying: isPlaying, trackURL: currentTrack?.url
+            sampled: sampled, isPlaying: isPlaying, trackURL: currentTrack?.url,
+            underruns: audioPlayer.underruns
         ) {
         case .none:
             return
@@ -942,6 +1005,13 @@ private extension PlaybackManager {
             )
             restoredPosition = sampled
             startPlayback(of: fullTrack, lightweightTrack: track)
+        case .notifyStall:
+            Logger.warning(
+                "Playback stalling: zero-filled output while the output device is still present"
+            )
+            let message = String(localized: "Playback is stalling - the output device is not draining audio. Check the DAC, cable, or output routing.")
+            NotificationManager.shared.addMessage(.error, message)
+            PlaybackStatusBanner.announceTransient(message)
         }
     }
 }

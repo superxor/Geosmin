@@ -353,6 +353,13 @@ public class PlaybackEngine: NSObject {
         (backend as? DirectPlaybackBackend)?.underruns
     }
 
+    /// Direct mode only: read errors recorded by the session's decoders.
+    /// Nonzero means a track ended early on a decoder failure instead of a
+    /// clean end of file.
+    public var decodeErrors: Int? {
+        (backend as? DirectPlaybackBackend)?.decodeErrors
+    }
+
     /// Direct mode only: ring-buffer fill in bytes as seen by the last render
     /// callback. Nil in shared mode.
     public var bufferedBytes: Int? {

@@ -105,6 +105,11 @@ public final class DirectOutput: @unchecked Sendable {
     /// track boundary at the DAC (not when the decoder finishes reading ahead).
     public var onAdvance: ((_ finishedId: String, _ finishedDuration: Double, _ nextId: String, _ nextURL: URL) -> Void)?
     public var onFinished: (() -> Void)?
+    /// Called on the decode thread when a source records new read errors - a
+    /// track ended early on a decoder failure instead of a clean end of file.
+    /// Carries the session-wide total. Callers are expected to hop to the
+    /// main thread before doing any UI work.
+    public var onDecodeError: ((Int64) -> Void)?
     /// Successor a splice refused because its signal didn't match: the DAC
     /// keeps playing the current track and the caller is expected to stop
     /// and retune to this URL.
@@ -143,10 +148,20 @@ public final class DirectOutput: @unchecked Sendable {
     private var underrunsRaw: Int64 = 0
     /// The ring's fill level (bytes) as seen by the last callback, for the panel.
     private var lastBufferedBytesRaw: Int64 = 0
+    /// Read errors recorded by the current session's sources; see
+    /// `noteSourceReadErrors`. Written by the decode thread, read by the UI.
+    private var decodeErrorsRaw: Int64 = 0
 
     /// Render callbacks that padded with silence since the last reset.
     public var underruns: Int64 {
         withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.load($0) }
+    }
+
+    /// Decode errors recorded since the last reset (per session). Nonzero
+    /// means at least one track ended early on a decoder failure rather than
+    /// a clean end of file.
+    public var decodeErrors: Int64 {
+        withUnsafeMutablePointer(to: &decodeErrorsRaw) { Atomic.load($0) }
     }
 
     /// Bytes currently buffered in the ring, as reported by the last callback.
@@ -196,6 +211,12 @@ public final class DirectOutput: @unchecked Sendable {
     public func resetIntegrityCounters() {
         withUnsafeMutablePointer(to: &underrunsRaw) { Atomic.store(0, to: $0) }
         withUnsafeMutablePointer(to: &lastBufferedBytesRaw) { Atomic.store(0, to: $0) }
+        withUnsafeMutablePointer(to: &decodeErrorsRaw) { Atomic.store(0, to: $0) }
+        // Decode-thread bookkeeping for noteSourceReadErrors; start() calls
+        // this after halt() joined the previous decode thread, and before the
+        // new one exists, so the plain writes are race-free.
+        lastErrorSource = nil
+        lastErrorSourceCount = 0
         spectrumAnalyzer.resetMarkerCounters()
         spectrumAnalyzer.resetLevelMeter()
     }
@@ -329,6 +350,28 @@ public final class DirectOutput: @unchecked Sendable {
         let current = segments.first
         lock.unlock()
         return current?.duration ?? source?.duration ?? 0
+    }
+
+    /// Compares the device's current virtual stream format against the layout
+    /// the render callback is writing (`deviceFormat`). Hog mode makes
+    /// external changes unlikely, but a device sleep/wake or a coreaudiod
+    /// reconfiguration could move the format underneath a running stream, and
+    /// the callback would then write the wrong byte layout. The control
+    /// thread can poll this cheaply (one property read; never call it from
+    /// the render callback) and restart cleanly when it no longer matches.
+    /// `false` also covers "the device is gone" - the disconnect path owns
+    /// the UX for that case.
+    public func verifyDeviceFormat() -> Bool {
+        // deviceID is written on the control thread at start/halt. The poller
+        // only runs while a session is live (started after start() finished
+        // writing it, cancelled at stop()), so the read cannot race a write.
+        guard deviceID != 0, let live = currentVirtualFormat(deviceID) else { return false }
+        return live.mSampleRate == deviceFormat.mSampleRate
+            && live.mFormatID == deviceFormat.mFormatID
+            && live.mFormatFlags == deviceFormat.mFormatFlags
+            && live.mChannelsPerFrame == deviceFormat.mChannelsPerFrame
+            && live.mBytesPerFrame == deviceFormat.mBytesPerFrame
+            && live.mBitsPerChannel == deviceFormat.mBitsPerChannel
     }
 
     public static func outputDeviceNames() -> [String] {
@@ -658,6 +701,7 @@ public final class DirectOutput: @unchecked Sendable {
                 let count = source.readPCM(pcm, frames: framesPerChunk)
                 if count == 0 {
                     reader.unlock()
+                    noteSourceReadErrors(source)
                     if !splice(expectedSeekGen: gen) {
                         if drain(expectedSeekGen: gen) { break }
                     }
@@ -669,6 +713,7 @@ public final class DirectOutput: @unchecked Sendable {
                 let count = source.readDSD(left: left, right: right, count: framesPerChunk * 2)
                 if count < 2 {
                     reader.unlock()
+                    noteSourceReadErrors(source)
                     if !splice(expectedSeekGen: gen) {
                         // Under reader.lock like every other producer write:
                         // seek's ring discard snapshots the write position
@@ -702,6 +747,42 @@ public final class DirectOutput: @unchecked Sendable {
                 guard valid else { return }
                 finished?()
             }
+        }
+    }
+
+    // MARK: - Decode error accounting
+
+    /// Bookkeeping for `noteSourceReadErrors`; decode-thread only. Weak so a
+    /// dead source's decoder context is not held between notes.
+    private weak var lastErrorSource: AnyObject?
+    private var lastErrorSourceCount: Int64 = 0
+
+    /// When a source reports apparent EOF, check whether it actually hit a
+    /// read error: sources count decoder failures in `readErrorCount` instead
+    /// of surfacing them, because the graceful-EOF behavior keeps playback
+    /// alive. Folding those counts into the session total here is what lets
+    /// the player tell the listener "that track ended early - the file may
+    /// be corrupt" instead of advancing the queue as if it finished.
+    ///
+    /// Each source instance is opened per track, so a new instance starts
+    /// from its own count; the same instance is only re-noted when its count
+    /// grows (a re-read after a refused splice, say).
+    private func noteSourceReadErrors(_ src: SampleSource) {
+        let errors = src.readErrorCount
+        guard errors > 0 else { return }
+        let delta: Int64
+        if let last = lastErrorSource, last === src {
+            guard errors > lastErrorSourceCount else { return }
+            delta = errors - lastErrorSourceCount
+        } else {
+            delta = errors
+        }
+        lastErrorSource = src
+        lastErrorSourceCount = errors
+        withUnsafeMutablePointer(to: &decodeErrorsRaw) { p in
+            let total = Atomic.load(p) + delta
+            Atomic.store(total, to: p)
+            onDecodeError?(total)
         }
     }
 

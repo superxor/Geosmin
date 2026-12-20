@@ -35,6 +35,9 @@ final class DirectPlaybackBackend: PlaybackBackend {
     private var interruptedEntryIndex: Int?
     private var interruptedPosition: TimeInterval = 0
     private var deviceObserver: NSObjectProtocol?
+    /// Polls the hogged device's stream format once a second while a session
+    /// is live; see `checkDeviceFormat`.
+    private var formatCheckTimer: DispatchSourceTimer?
 
     init() {
         FFmpegDirectSource.register()
@@ -50,6 +53,12 @@ final class DirectPlaybackBackend: PlaybackBackend {
         output.onFinished = { [weak self] in
             self?.noteFinished()
         }
+        output.onDecodeError = { [weak self] _ in
+            // The callback fires on the decode thread; UI work belongs on main.
+            DispatchQueue.main.async { [weak self] in
+                self?.handleDecodeError()
+            }
+        }
         deviceObserver = NotificationCenter.default.addObserver(
             forName: .directDevicesChanged,
             object: nil,
@@ -63,6 +72,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
         if let deviceObserver {
             NotificationCenter.default.removeObserver(deviceObserver)
         }
+        formatCheckTimer?.cancel()
     }
 
     var volume: Float {
@@ -78,6 +88,9 @@ final class DirectPlaybackBackend: PlaybackBackend {
     /// started. Zero means the decoder kept ahead of the DAC for the whole
     /// session; a rising number means audible dropouts are likely.
     var underruns: Int { Int(output.underruns) }
+    /// Decode errors recorded by the session's decoders; nonzero means a
+    /// track ended early on a decoder failure instead of a clean finish.
+    var decodeErrors: Int { Int(output.decodeErrors) }
     /// Ring-buffer fill in bytes as seen by the last render callback.
     var bufferedBytes: Int { Int(output.bufferedBytes) }
     /// Total ring capacity in bytes; lets the UI render fill as a percentage.
@@ -449,11 +462,72 @@ final class DirectPlaybackBackend: PlaybackBackend {
         backendDelegate?.backendUnexpectedError(entryId: entryId, error: error)
     }
 
+    /// A source ended a track early on a decoder failure. The queue advance
+    /// looks identical to a clean finish otherwise, so surface it: the
+    /// persistent tray entry plus a transient banner name the track.
+    private func handleDecodeError() {
+        let detail: String
+        if let title = nowPlaying?.title, !title.isEmpty {
+            detail = String(localized: "Decode error in \(title) - the track ended early. The file may be corrupted.")
+        } else {
+            detail = String(localized: "Decode error - the track ended early. The file may be corrupted.")
+        }
+        Logger.warning(detail)
+        NotificationManager.shared.addMessage(.error, detail)
+        PlaybackStatusBanner.announceTransient(detail)
+    }
+
     private func setState(_ newState: AudioPlayerState) {
         let previous = playbackState
         guard previous != newState else { return }
         playbackState = newState
+        // Poll the device's stream format only while a session is live; the
+        // render callback's byte layout only means something then.
+        switch newState {
+        case .playing, .paused:
+            startFormatCheckTimer()
+        case .stopped:
+            stopFormatCheckTimer()
+        case .ready, .buffering:
+            break
+        }
         backendDelegate?.backendStateChanged(entryId: currentEntryId, with: newState, previous: previous)
+    }
+
+    private func startFormatCheckTimer() {
+        stopFormatCheckTimer()
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+        timer.setEventHandler { [weak self] in
+            self?.checkDeviceFormat()
+        }
+        timer.resume()
+        formatCheckTimer = timer
+    }
+
+    private func stopFormatCheckTimer() {
+        formatCheckTimer?.cancel()
+        formatCheckTimer = nil
+    }
+
+    /// The device moved its stream format underneath the running stream (a
+    /// sleep/wake or a coreaudiod reconfiguration can do this even under hog
+    /// mode). The render callback would write the wrong byte layout, so stop
+    /// cleanly, restart the current entry, and restore the listening
+    /// position. A device that stays wrong fails the restart and surfaces the
+    /// error through the normal failure path.
+    private func checkDeviceFormat() {
+        guard playbackState == .playing || playbackState == .paused else { return }
+        guard !output.verifyDeviceFormat() else { return }
+        Logger.warning("Direct output device changed its stream format mid-playback; restarting the track")
+        let position = output.progress
+        let wasPaused = playbackState == .paused
+        stop()
+        playCurrent(paused: wasPaused)
+        if !wasPaused, position > 1 { output.seek(to: position) }
+        PlaybackStatusBanner.announceTransient(
+            String(localized: "The output device changed format mid-playback - the track was restarted.")
+        )
     }
 
     private func publishNowPlaying() {

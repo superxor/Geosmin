@@ -10,6 +10,7 @@ final class FFmpegDirectSource: SampleSource {
     let signal: DirectSignal
     let duration: Double
     private(set) var position: Double = 0
+    private(set) var readErrorCount: Int64 = 0
 
     private var formatContext: UnsafeMutablePointer<AVFormatContext>?
     private var codecContext: UnsafeMutablePointer<AVCodecContext>?
@@ -293,7 +294,13 @@ final class FFmpegDirectSource: SampleSource {
                 let sendStatus = avcodec_send_packet(ctx, pkt)
                 av_packet_unref(pkt)
                 if sendStatus < 0 && sendStatus != Self.eagain {
-                    // Corrupted packet: try the next one instead of aborting playback.
+                    // Corrupted packet: try the next one instead of aborting
+                    // playback, but count it - a track that keeps skipping
+                    // corrupt packets should be audible to the listener too.
+                    // (av_read_frame failures are not counted: a negative
+                    // status there is normally the clean AVERROR_EOF, which
+                    // the loop below treats as end of stream.)
+                    readErrorCount += 1
                     continue
                 }
                 break

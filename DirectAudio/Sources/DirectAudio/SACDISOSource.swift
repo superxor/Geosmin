@@ -82,6 +82,7 @@ final class SACDISOSource: SampleSource {
     let signal: DirectSignal
     let duration: Double
     var position: Double { csacd_get_position(reader) }
+    private(set) var readErrorCount: Int64 = 0
 
     private let reader: OpaquePointer
     private let fileURL: URL
@@ -116,9 +117,10 @@ final class SACDISOSource: SampleSource {
         // csacd_read_dsd returns 0 at track EOF and < 0 on error (csacd.h).
         // The old code collapsed both into 0, so a read error silently ended
         // the track, indistinguishable from a clean finish. Keep the graceful
-        // EOF behavior (return 0) but make the error visible, matching the
-        // seek diagnostic in Source.swift.
+        // EOF behavior (return 0) but count the error so the player can
+        // surface it, matching the seek diagnostic in Source.swift.
         if got < 0 {
+            readErrorCount += 1
             fputs("SACD ISO read error (\(got)) in \(fileURL.lastPathComponent) - treating as end of track\n", stderr)
         }
         return max(got, 0)
