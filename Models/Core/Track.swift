@@ -42,6 +42,9 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
     // Sorting fields
     var trackNumber: Int?
     var discNumber: Int?
+    /// How many discs the album spans (CUE TOTALDISCS / tag), when recorded.
+    /// Album-level: every track of a disc carries the same value.
+    var totalDiscs: Int?
     
     var isDuplicate: Bool = false
     var dateAdded: Date?
@@ -127,6 +130,7 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
         static let albumArtist = Column("album_artist")
         static let trackNumber = Column("track_number")
         static let discNumber = Column("disc_number")
+        static let totalDiscs = Column("total_discs")
         static let albumId = Column("album_id")
         static let isDuplicate = Column("is_duplicate")
     }
@@ -167,6 +171,7 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
         // Sorting fields
         trackNumber = row[Columns.trackNumber]
         discNumber = row[Columns.discNumber]
+        totalDiscs = row[Columns.totalDiscs]
         
         // State
         isDuplicate = row[Columns.isDuplicate] ?? false
@@ -276,6 +281,7 @@ extension Track {
             Columns.albumArtist,
             Columns.trackNumber,
             Columns.discNumber,
+            Columns.totalDiscs,
             Columns.albumId,
             Columns.isDuplicate
         ]

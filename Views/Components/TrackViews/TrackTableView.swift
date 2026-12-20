@@ -365,7 +365,7 @@ struct TrackTableView: View {
                                 }
                             }
                             if let discNumber = section.discNumber {
-                                Text("Disc \(discNumber)")
+                                Text(discHeaderText(number: discNumber, tracks: section.tracks))
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
@@ -379,7 +379,7 @@ struct TrackTableView: View {
                             TableRow(track)
                         }
                     } header: {
-                        Text("Disc \(group.number)")
+                        Text(discHeaderText(number: group.number, tracks: group.tracks))
                             .font(.system(size: 14, weight: .semibold))
                     }
                 }
@@ -404,6 +404,19 @@ struct TrackTableView: View {
         discGroupedTracks
             .map { DiscGroup(number: $0.key, tracks: $0.value) }
             .sorted { isDiscSortDescending ? $0.number > $1.number : $0.number < $1.number }
+    }
+
+    /// Disc-section header: "Disc 2 of 3" when the album records a total
+    /// disc count (CUE TOTALDISCS / tag), bare "Disc 2" otherwise. Single-disc
+    /// albums never show a header (showsDiscGroups gates on > 1 group), so the
+    /// bare form only appears for multi-disc albums without a recorded total.
+    private func discHeaderText(number: Int, tracks: [Track]) -> String {
+        // The filter guarantees total > 1, so "of M" only appears for
+        // genuinely multi-disc albums.
+        if let total = tracks.first(where: { ($0.totalDiscs ?? 0) > 1 })?.totalDiscs {
+            return String(localized: "Disc \(number) of \(total)")
+        }
+        return String(localized: "Disc \(number)")
     }
 
     private var displayedTracks: [Track] {

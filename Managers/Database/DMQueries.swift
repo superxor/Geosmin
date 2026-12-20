@@ -282,10 +282,12 @@ extension DatabaseManager {
                     if let albumId {
                         tracks = try Track.lightweightRequest()
                             .filter(Track.Columns.albumId == albumId)
+                            .order(Track.Columns.discNumber ?? 1, Track.Columns.trackNumber ?? 0)
                             .fetchAll(db)
                     } else {
                         tracks = try Track.lightweightRequest()
                             .filter(Track.Columns.album == value)
+                            .order(Track.Columns.discNumber ?? 1, Track.Columns.trackNumber ?? 0)
                             .fetchAll(db)
                     }
                         
@@ -388,6 +390,9 @@ extension DatabaseManager {
 
                 return try applyDuplicateFilter(Track.all())
                     .filter(trackIds.contains(Track.Columns.trackId))
+                    // Deterministic baseline for multi-album person lists, mirroring
+                    // getTracksForArtistEntity: album first, then disc, then track.
+                    .order(Track.Columns.album, Track.Columns.discNumber ?? 1, Track.Columns.trackNumber ?? 0)
                     .fetchAll(db)
             }
         } catch {
