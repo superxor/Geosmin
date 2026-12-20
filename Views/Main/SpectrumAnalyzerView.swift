@@ -126,6 +126,7 @@ struct SpectrumAnalyzerView: View {
                 .buttonStyle(.plain)
                 .foregroundColor(.white.opacity(0.45))
                 .help("Export this view as PNG")
+                .accessibilityLabel(String(localized: "Export this view as PNG"))
             }
             Picker("", selection: $mode) {
                 ForEach(Mode.allCases, id: \.self) { m in
@@ -181,6 +182,8 @@ struct SpectrumAnalyzerView: View {
                 }
         )
         .focusable()
+        .accessibilityLabel(String(localized: "Spectrum Analyzer"))
+        .accessibilityValue(spectrumAccessibilityValue)
         .onMoveCommand { direction in
             guard mode == .threeD else { return }
             // Arrow keys orbit the scene for trackpad-free control: left/right
@@ -195,6 +198,26 @@ struct SpectrumAnalyzerView: View {
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
+    }
+
+    /// VoiceOver description of what the canvas currently draws, per mode -
+    /// the drawing itself has no accessibility equivalent (see
+    /// LoudnessTimelineGraph for the sibling-graph pattern). The goniometer
+    /// reports the mono case explicitly; the scope needs a stereo signal.
+    private var spectrumAccessibilityValue: String {
+        switch mode {
+        case .bars:
+            return String(localized: "Frequency spectrum in dB per band")
+        case .waterfall:
+            return String(localized: "Spectrogram over time")
+        case .threeD:
+            return String(localized: "Three-dimensional spectrum view")
+        case .goniometer:
+            guard let phase else { return String(localized: "No data") }
+            return phase.isStereo
+                ? String(localized: "Stereo phase correlation scope")
+                : String(localized: "Mono stream")
+        }
     }
 
     /// Axis label with a dark pill behind it, so it stays readable over the

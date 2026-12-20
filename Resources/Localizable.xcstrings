@@ -11112,6 +11112,50 @@
           }
         }
       }
+    },
+    "Frequency spectrum in dB per band" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各频段的频率频谱（dB）"
+          }
+        }
+      }
+    },
+    "Spectrogram over time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随时间变化的频谱图"
+          }
+        }
+      }
+    },
+    "Three-dimensional spectrum view" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "三维频谱视图"
+          }
+        }
+      }
+    },
+    "Stereo phase correlation scope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立体声相位相关视图"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
