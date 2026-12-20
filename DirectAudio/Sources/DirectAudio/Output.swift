@@ -110,6 +110,12 @@ public final class DirectOutput: @unchecked Sendable {
     /// Carries the session-wide total. Callers are expected to hop to the
     /// main thread before doing any UI work.
     public var onDecodeError: ((Int64) -> Void)?
+    /// Called on the control thread at the end of a successful start when the
+    /// device exposes no hardware volume scalar at all: the volume slider has
+    /// nothing to drive in Direct mode (setHardwareVolume drops the write),
+    /// so the caller should tell the listener instead of letting the slider
+    /// look broken. Carries the device name.
+    public var onHardwareVolumeUnavailable: ((String) -> Void)?
     /// Successor a splice refused because its signal didn't match: the DAC
     /// keeps playing the current track and the caller is expected to stop
     /// and retune to this URL.
@@ -652,6 +658,11 @@ public final class DirectOutput: @unchecked Sendable {
             throw DirectFailure(message: "Couldn't start the audio callback (\(status))")
         }
         procID = proc
+        // The session is fully live; tell the caller if the device has no
+        // hardware volume for the slider to drive (see setHardwareVolume).
+        if !deviceHasHardwareVolume(device.id) {
+            onHardwareVolumeUnavailable?(device.name)
+        }
     }
 
     private func decodeLoop() {
@@ -1114,6 +1125,18 @@ public final class DirectOutput: @unchecked Sendable {
             guard AudioObjectHasProperty(deviceID, &address) else { continue }
             AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &scalar)
         }
+    }
+
+    /// Whether the device exposes a hardware volume scalar on any element
+    /// setHardwareVolume drives. Devices without one (many USB DACs) leave
+    /// the volume slider inert in Direct mode; start() reports that via
+    /// onHardwareVolumeUnavailable so the caller can say so.
+    private func deviceHasHardwareVolume(_ device: AudioDeviceID) -> Bool {
+        for element: UInt32 in [1, 2] {
+            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar, mScope: kAudioObjectPropertyScopeOutput, mElement: element)
+            if AudioObjectHasProperty(device, &address) { return true }
+        }
+        return false
     }
 }
 

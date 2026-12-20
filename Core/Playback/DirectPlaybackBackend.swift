@@ -38,6 +38,9 @@ final class DirectPlaybackBackend: PlaybackBackend {
     /// Polls the hogged device's stream format once a second while a session
     /// is live; see `checkDeviceFormat`.
     private var formatCheckTimer: DispatchSourceTimer?
+    /// Device last announced as exposing no hardware volume; the notice
+    /// repeats only when a different device starts (see noteNoHardwareVolume).
+    private var volumeNoticeDevice: String?
 
     init() {
         FFmpegDirectSource.register()
@@ -57,6 +60,12 @@ final class DirectPlaybackBackend: PlaybackBackend {
             // The callback fires on the decode thread; UI work belongs on main.
             DispatchQueue.main.async { [weak self] in
                 self?.handleDecodeError()
+            }
+        }
+        output.onHardwareVolumeUnavailable = { [weak self] deviceName in
+            // The callback fires on the control thread; UI work belongs on main.
+            DispatchQueue.main.async { [weak self] in
+                self?.noteNoHardwareVolume(deviceName)
             }
         }
         deviceObserver = NotificationCenter.default.addObserver(
@@ -474,6 +483,19 @@ final class DirectPlaybackBackend: PlaybackBackend {
         }
         Logger.warning(detail)
         NotificationManager.shared.addMessage(.error, detail)
+        PlaybackStatusBanner.announceTransient(detail)
+    }
+
+    /// A Direct-mode session started on a device that exposes no hardware
+    /// volume scalar: the volume slider has nothing to drive, so say so once
+    /// per device instead of letting the slider look broken. Playback itself
+    /// is unaffected - this is a warning, not an error.
+    private func noteNoHardwareVolume(_ deviceName: String) {
+        guard volumeNoticeDevice != deviceName else { return }
+        volumeNoticeDevice = deviceName
+        let detail = String(localized: "\(deviceName) doesn't expose hardware volume - use its own control, or switch to shared mode for software volume.")
+        Logger.warning(detail)
+        NotificationManager.shared.addMessage(.warning, detail)
         PlaybackStatusBanner.announceTransient(detail)
     }
 
