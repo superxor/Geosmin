@@ -29,6 +29,13 @@ final class DirectPlaybackBackend: PlaybackBackend {
 
     static let enabledKey = "directOutputEnabled"
     static let deviceKey = "directOutputDeviceName"
+    static let bufferPresetKey = "directOutputBufferPreset"
+
+    /// Buffer-size policy chosen in Settings; unknown or missing values fall
+    /// back to .automatic (the historical heuristic).
+    private var bufferPreset: DirectBufferPreset {
+        DirectBufferPreset(rawValue: UserDefaults.standard.string(forKey: Self.bufferPresetKey) ?? "") ?? .automatic
+    }
 
     /// Set while the chosen DAC is unplugged mid-playback; cleared once the
     /// device comes back and playback resumes, or the user starts over.
@@ -350,6 +357,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
         guard let entry else { return }
         output.nextEntry = { [weak self] afterId in self?.entryAfter(afterId) }
         do {
+            applyBufferPreset()
             try output.start(entry.url, id: entry.entryId.id, deviceName: deviceName)
             noteMultichannelTruncation(url: entry.url)
             if paused { output.pause() }
@@ -522,6 +530,14 @@ final class DirectPlaybackBackend: PlaybackBackend {
         Logger.warning(detail)
         NotificationManager.shared.addMessage(.warning, detail)
         PlaybackStatusBanner.announceTransient(detail)
+    }
+
+    /// Applies the Settings buffer-size policy: stored on the output for the
+    /// next session, and pushed to a live one (no-op when nothing runs).
+    /// Main-thread only, like the rest of the lifecycle.
+    func applyBufferPreset() {
+        output.bufferPreset = bufferPreset
+        output.reapplyBufferFrames()
     }
 
     private func setState(_ newState: AudioPlayerState) {

@@ -50,6 +50,33 @@ public enum DoPDiagnostics {
     public static var allow24BitPacked = false
 }
 
+/// CoreAudio buffer-size policy for a direct session's IOProc callback.
+/// The frame targets below are clamped to the device's own buffer range
+/// (see setBufferFrames), so a preset is a preference, never a demand.
+public enum DirectBufferPreset: String, CaseIterable, Sendable {
+    /// The historical heuristic: 512 frames, or 2048 once the rate reaches
+    /// the DoP carriers (352.8 kHz and above), whose sub-millisecond
+    /// callback budgets are too tight for a small slice.
+    case automatic
+    /// Half the target for lower latency; can drop out on busy systems.
+    case lowLatency
+    /// Double the target for headroom on slower disks and systems.
+    case stable
+
+    /// Target frames per callback for an output rate in Hz.
+    public func targetFrames(rate: Double) -> UInt32 {
+        let base: UInt32 = rate >= 352_800 ? 2048 : 512
+        switch self {
+        case .automatic:
+            return base
+        case .lowLatency:
+            return max(base / 2, 128)
+        case .stable:
+            return base * 2
+        }
+    }
+}
+
 public final class DirectOutput: @unchecked Sendable {
     // Written by the control thread and by the decode thread at track end,
     // and read by observers (e.g. directplay's poll loop). A plain String
@@ -178,6 +205,22 @@ public final class DirectOutput: @unchecked Sendable {
     /// Total ring capacity in bytes, so the UI can show fill as a percentage.
     /// Fixed at construction; safe to read from any thread.
     public var ringCapacity: Int64 { Int64(ring.capacity) }
+
+    /// Buffer-size policy for the IOProc callback, applied when a session
+    /// starts and by reapplyBufferFrames() while one runs. Written from the
+    /// control thread (before start(), and on setting changes) and read in
+    /// startHAL on that same thread - plain storage, matching the procID
+    /// discipline below.
+    public var bufferPreset: DirectBufferPreset = .automatic
+
+    /// Re-applies bufferPreset to a live session. CoreAudio picks the new
+    /// buffer size up on the next render callback and the ring absorbs the
+    /// transition; no-op when nothing is running. Main-thread only, like the
+    /// rest of the session lifecycle.
+    public func reapplyBufferFrames() {
+        guard procID != nil, let signal else { return }
+        setBufferFrames(deviceID, target: bufferPreset.targetFrames(rate: signal.sampleRate))
+    }
 
     // MARK: - Spectrum tap
 
@@ -651,7 +694,7 @@ public final class DirectOutput: @unchecked Sendable {
         )
         // High sample rates (DoP 352.8 / 705.6 kHz) have sub-millisecond callback
         // budgets at 512 frames; give the IOProc a larger slice so it never drops.
-        setBufferFrames(device.id, target: rate >= 352_800 ? 2048 : 512)
+        setBufferFrames(device.id, target: bufferPreset.targetFrames(rate: rate))
         var proc: AudioDeviceIOProcID?
         let status = AudioDeviceCreateIOProcID(device.id, ioRender, Unmanaged.passUnretained(self).toOpaque(), &proc)
         guard status == noErr, let proc else {

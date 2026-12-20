@@ -11167,6 +11167,50 @@
           }
         }
       }
+    },
+    "Buffer size" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓冲区大小"
+          }
+        }
+      }
+    },
+    "Low latency" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低延迟"
+          }
+        }
+      }
+    },
+    "Stable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稳定"
+          }
+        }
+      }
+    },
+    "CoreAudio buffer size for direct output - the latency/stability trade-off. DoP carrier rates automatically get a larger buffer, and the value is clamped to what the device supports. Changes apply immediately." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直连输出的 CoreAudio 缓冲区大小 - 延迟与稳定性的取舍。DoP 载波采样率会自动使用更大的缓冲区，实际取值会限制在设备支持的范围内。更改会立即生效。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

@@ -367,6 +367,12 @@ public class PlaybackEngine: NSObject {
         (backend as? DirectPlaybackBackend)?.multichannelSourceChannels
     }
 
+    /// Direct mode only: applies the buffer-size policy from Settings to the
+    /// live session. No-op in shared mode.
+    public func applyBufferPreset() {
+        (backend as? DirectPlaybackBackend)?.applyBufferPreset()
+    }
+
     /// Direct mode only: re-verify the live session after system wake - the
     /// hogged DAC and coreaudiod may have been suspended or reconfigured
     /// while the Mac slept. No-op in shared mode, where the system mixer

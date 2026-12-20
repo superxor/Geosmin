@@ -42,6 +42,9 @@ struct GeneralTabView: View {
     @AppStorage("directOutputDeviceName")
     private var directDeviceName = ""
 
+    @AppStorage("directOutputBufferPreset")
+    private var directBufferPreset: DirectBufferPreset = .automatic
+
     @State private var outputDevices: [String] = []
     @State private var showDACCapabilities = false
 
@@ -101,6 +104,16 @@ struct GeneralTabView: View {
                         ForEach(outputDevices, id: \.self) { name in
                             Text(name).tag(name)
                         }
+                    }
+                    Picker("Buffer size", selection: $directBufferPreset) {
+                        Text("Automatic").tag(DirectBufferPreset.automatic)
+                        Text("Low latency").tag(DirectBufferPreset.lowLatency)
+                        Text("Stable").tag(DirectBufferPreset.stable)
+                    }
+                    // swiftlint:disable:next line_length
+                    .help("CoreAudio buffer size for direct output - the latency/stability trade-off. DoP carrier rates automatically get a larger buffer, and the value is clamped to what the device supports. Changes apply immediately.")
+                    .onChange(of: directBufferPreset) { _, _ in
+                        playbackManager.audioPlayer.applyBufferPreset()
                     }
                     if let signal = playbackManager.signalPath {
                         Text(signal)
