@@ -1,0 +1,52 @@
+{
+  "comment": "Vendored C components and their per-file SHA-256 hashes. Scripts/check-vendored.py verifies this manifest (and cross-checks the sibling geosmin-ios checkout when present) - run it after touching either directory, and update the manifest deliberately when a vendored component is upgraded.",
+  "components": [
+    {
+      "name": "CSACD",
+      "path": "DirectAudio/Sources/CSACD",
+      "note": "Written for Geosmin: SACD ISO parser and DST decoder.",
+      "files": {
+        "dst_decoder.c": "3fab06b8432c64b1882b647ef7e15421ed5f84c209cf476daa2132131441e39a",
+        "include/csacd.h": "9abd7c1d48adb0ea1614d1e462b9db7a9e86812f4c82eae8173c3b35cc3c4039",
+        "sacd_iso.c": "b92fb2d07f5f026b546608980bcce648de3e95af406e43a6d4399cfc49fb52ab"
+      }
+    },
+    {
+      "name": "CWavPack",
+      "path": "DirectAudio/Sources/CWavPack",
+      "version": "5.9.0",
+      "upstream": "https://github.com/dbry/WavPack",
+      "note": "libwavpack, vendored unmodified (BSD-3-Clause).",
+      "files": {
+        "LICENSE": "1703dd391c9b422910287add8483a27d9bead0b0b5ccd6d5017e995a7192b3e2",
+        "common_utils.c": "cebbeaddba2982100d4cbc8bba53fa623189dac90f7342196bff9e74c5631a38",
+        "decorr_tables.h": "70ece1cdaa2873763f88fb9d9d9671f37705afe2fa49af33af34648a7664e84a",
+        "decorr_utils.c": "3dc93ee065ed9459dfc534614112dcf420c0aa59d222b743157128f4df166110",
+        "entropy_utils.c": "3d750a714829230d09a09701943c40ac10d8d3a8e4145fe9ca353205a18320d1",
+        "extra1.c": "37dc7b599f08a04e7c29488dadd825b95520dc689cf295df79ec1b2f43138fed",
+        "extra2.c": "37ffa156128773736b2702e5ed3aaee65a362ce0cf1ad6ed0b9d422f32f75c2f",
+        "include/wavpack.h": "3c61d65511e258c5dc120a6daaee626d6a1051f3254ca9b67ac654a8f6212a97",
+        "open_filename.c": "3bba1ba986edb73ef53c0231168ab954cfaa5aefb064589fbf25a4e09dc8e825",
+        "open_legacy.c": "d38358d5af002412998380807a4ad6978440d9def4e4425cb0ca4dfbb1e2c5c3",
+        "open_raw.c": "dd74567cd36342315148c76a4288c99ebdaa9819230720f0245a1716a384b289",
+        "open_utils.c": "d1d198ba6d0b6efd11745856dd8a988bf770bccf659ca6aaea557a110c6acaee",
+        "pack.c": "4a3793bd93a23db67ac2e0407e7f86d30633470dc7962b1a8ef568b0369f536b",
+        "pack_dns.c": "653bf024ef462136f9f4218728f24b36e0630bc08b9e551445e647952379518a",
+        "pack_dsd.c": "8b56ff3ed95fd24a1c313271b3a50b57d331a2c6be8fe966c05c6b4147555891",
+        "pack_floats.c": "626cf1aef8fa7f4e1440400fc08336c834443b7d53f9cbb0c072a5c5747d12a9",
+        "pack_utils.c": "b8540ef73bb39bed9a32e5065b4b4a985a236102293d6f43cd59df1b06bac987",
+        "read_words.c": "f35764aebeb8f0a304b453b4a86b4193093551f629f9c5cc8dcb4f444ff6cc1b",
+        "tag_utils.c": "ce95106fe5790f9f8ee9ed4876299cb0aef663d5d4789095618338157ad00a85",
+        "tags.c": "097fd6d3a8b697f50e04b95ee79f4028f881642d8f82e97559458e21885b6fb0",
+        "unpack.c": "bba495a5c33f432d8acd82a36a52d79d0d2ff7d05a1a5bc6e110ab7a92a9391c",
+        "unpack_dsd.c": "eefbf8a11de0ecf5ce2921de4a02fd736d575ac3f5d2ec7ad200576171d2b039",
+        "unpack_floats.c": "d4b7c9664d43bc284909835cf38e0a70c3a518f7eb10dc4f92e78d559505b3d1",
+        "unpack_seek.c": "e4d3c68cf3ff325ca20faa67cf23730f3b72edeb36cdbdfebf9255d0d06a867a",
+        "unpack_utils.c": "5e5487d7d97f33334f5b3e5ce719ce06dcec01ee9a08e08e3b7adacd2730190f",
+        "wavpack_local.h": "51e187bb5ddb91723808a37c570e661b258e99947dd986481163a27d8f12fd01",
+        "wavpack_version.h": "bfc6435383f32d4ce39d28dd82f17e823e4df63d392b0e7c2b069b3ddfbd5874",
+        "write_words.c": "31423f8fbd9fea313172f35865235dd624f2f97f778925e25c6cefb457228b0c"
+      }
+    }
+  ]
+}

@@ -72,6 +72,21 @@ jobs:
       - name: Run actionlint
         run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.12 -color
 
+  # Vendored C (CSACD, CWavPack) must match Scripts/vendored-manifest.json.
+  # The macOS and iOS apps each carry a copy; this catches one-sided edits in
+  # either direction. The sibling cross-check inside the script is skipped in
+  # CI (this repo only), where the manifest check still gates drift.
+  vendored:
+    name: Vendored C Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Verify vendored sources
+        run: python3 Scripts/check-vendored.py
+
   # Single macOS job: compile once, analyze in the same pass.
   build-analyze:
     name: Build & Analyze (Debug)
