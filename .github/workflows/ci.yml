@@ -198,6 +198,17 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
 
+      - name: Clean stale build state
+        # .build persists across jobs on the self-hosted runner (untracked,
+        # so checkout leaves it in place). A run that died mid-build - or one
+        # that built concurrently with another - can leave artifacts whose
+        # contents llbuild still considers up to date, and the next run
+        # tests them: observed as a SIGTRAP-ing xctest process on exactly
+        # such a state (v2.5.0's first two CI runs). The package has no
+        # external dependencies, so a full wipe costs only compile time.
+        working-directory: DirectAudio
+        run: rm -rf .build
+
       - name: Run package tests
         working-directory: DirectAudio
         run: swift test
