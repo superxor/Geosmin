@@ -49,6 +49,7 @@ enum ActivityAnimationSize {
 struct ActivityAnimation: View {
     let size: ActivityAnimationSize
     @Binding var isAnimating: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     init(size: ActivityAnimationSize = .medium, isAnimating: Binding<Bool> = .constant(true)) {
         self.size = size
@@ -56,7 +57,7 @@ struct ActivityAnimation: View {
     }
     
     var body: some View {
-        ActivityAnimationRepresentable(size: size, isAnimating: $isAnimating)
+        ActivityAnimationRepresentable(size: size, isAnimating: $isAnimating, reduceMotion: reduceMotion)
             .frame(width: size.dimensions, height: size.dimensions)
     }
 }
@@ -65,6 +66,7 @@ struct ActivityAnimation: View {
 private struct ActivityAnimationRepresentable: NSViewRepresentable {
     let size: ActivityAnimationSize
     @Binding var isAnimating: Bool
+    let reduceMotion: Bool
     
     func makeNSView(context: Context) -> NSView {
         let containerView = ActivityContainerView(frame: NSRect(x: 0, y: 0, width: size.dimensions, height: size.dimensions))
@@ -86,8 +88,9 @@ private struct ActivityAnimationRepresentable: NSViewRepresentable {
             containerView.iconLayer = iconLayer
         }
         
-        // Only start animations if actually animating
-        if isAnimating {
+        // Only start animations if actually animating; Reduce Motion keeps
+        // the spinner static (the arc and icon still convey "busy").
+        if isAnimating && !reduceMotion {
             startAnimations(progressLayer: progressLayer, iconLayer: context.coordinator.iconLayer)
         }
         
@@ -97,7 +100,7 @@ private struct ActivityAnimationRepresentable: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         guard let progressLayer = context.coordinator.progressLayer else { return }
         
-        if isAnimating {
+        if isAnimating && !reduceMotion {
             if progressLayer.animation(forKey: "rotation") == nil {
                 startAnimations(progressLayer: progressLayer, iconLayer: context.coordinator.iconLayer)
             }

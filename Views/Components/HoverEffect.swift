@@ -11,6 +11,7 @@ struct HoverEffect: ViewModifier {
     let padding: CGFloat
     
     @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         scale: CGFloat? = nil,
@@ -30,7 +31,9 @@ struct HoverEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .if(scaleAmount != nil) { view in
+            // Reduce Motion: keep the color/background hover feedback (an
+            // affordance, not movement) but drop the scaling.
+            .if(scaleAmount != nil && !reduceMotion) { view in
                 view.scaleEffect(isHovered ? scaleAmount ?? 1.0 : 1.0)
             }
             .foregroundColor(isHovered ? activeColor : inactiveColor)

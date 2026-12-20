@@ -9,6 +9,9 @@ struct MarqueeText: View {
     
     @Environment(\.scenePhase)
     private var scenePhase
+
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
     
     init(text: String, font: Font = .system(size: 13), color: Color = .primary, containerWidth: CGFloat = .infinity) {
         self.text = text
@@ -24,7 +27,7 @@ struct MarqueeText: View {
                 font: font,
                 color: color,
                 containerWidth: geometry.size.width,
-                isActive: scenePhase == .active
+                isActive: scenePhase == .active && !reduceMotion
             )
         }
         .frame(height: font == .system(size: 12) ? 16 : font == .system(size: 11) ? 14 : 18)
@@ -42,12 +45,12 @@ private struct MarqueeTextRepresentable: NSViewRepresentable {
     
     func makeNSView(context: Context) -> MarqueeNSView {
         let view = MarqueeNSView()
-        view.configure(text: text, font: font, color: color, containerWidth: containerWidth)
+        view.configure(text: text, font: font, color: color, containerWidth: containerWidth, animationsEnabled: isActive)
         return view
     }
     
     func updateNSView(_ nsView: MarqueeNSView, context: Context) {
-        nsView.configure(text: text, font: font, color: color, containerWidth: containerWidth)
+        nsView.configure(text: text, font: font, color: color, containerWidth: containerWidth, animationsEnabled: isActive)
         
         if isActive {
             nsView.startAnimationIfNeeded()
@@ -67,6 +70,9 @@ private class MarqueeNSView: NSView {
     private var containerWidth: CGFloat = 0
     private var isAnimating = false
     private var textColor: Color = .primary
+    /// False under Reduce Motion: the text then stays parked at its start
+    /// position (left-aligned, clipped) instead of scrolling.
+    private var animationsEnabled = true
     
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -95,13 +101,14 @@ private class MarqueeNSView: NSView {
         }
     }
     
-    func configure(text: String, font: Font, color: Color, containerWidth: CGFloat) {
+    func configure(text: String, font: Font, color: Color, containerWidth: CGFloat, animationsEnabled: Bool) {
         guard let textLayer = textLayer, let containerLayer = containerLayer else { return }
         
         let textChanged = currentText != text
         currentText = text
         self.textColor = color
         self.containerWidth = containerWidth
+        self.animationsEnabled = animationsEnabled
         
         let nsFont = NSFont.systemFont(ofSize: fontSizeFromFont(font))
         
@@ -124,7 +131,7 @@ private class MarqueeNSView: NSView {
     }
     
     func startAnimationIfNeeded() {
-        guard textWidth > containerWidth, !isAnimating else { return }
+        guard textWidth > containerWidth, animationsEnabled, !isAnimating else { return }
         
         isAnimating = true
         addScrollAnimation()

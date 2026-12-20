@@ -7,6 +7,10 @@
 // which washes out the artwork gradients drawn beneath it. Pinning `state = .active`
 // keeps the frosted look constant across focus changes.
 //
+// Reduce Transparency needs no fallback here: the system-wide accessibility
+// setting makes NSVisualEffectView materials render flatter automatically.
+// The `.active` pin above is about window-focus state, not transparency.
+//
 
 import SwiftUI
 import AppKit
