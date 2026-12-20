@@ -530,6 +530,15 @@ final class DirectPlaybackBackend: PlaybackBackend {
         )
     }
 
+    /// System wake: run the format verification immediately instead of
+    /// waiting for the next poll tick, so a DAC that came back in a
+    /// different format - or is gone - is repaired or surfaced without a
+    /// silent zero-fill window. `checkDeviceFormat` owns the state guard and
+    /// the restart logic.
+    func verifySessionAfterWake() {
+        checkDeviceFormat()
+    }
+
     private func publishNowPlaying() {
         guard let metadata = nowPlaying else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil

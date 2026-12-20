@@ -6,6 +6,7 @@
 // PlaylistManager and RemoteCommandManager.
 //
 
+import AppKit
 import AVFoundation
 import Combine
 import Foundation
@@ -125,6 +126,39 @@ class PlaybackManager: NSObject, ObservableObject {
         audioPlayer.state == .playing ? audioPlayer.currentPlaybackProgress : currentTime
     }
 
+    /// Whether a playback session is live right now: playing, paused with a
+    /// loaded session, or a radio stream connecting. `.ready`/`.stopped` mean
+    /// there is nothing to protect from idle sleep. Paused counts because the
+    /// engine (and, in Direct mode, the hogged DAC) stay open for the resume.
+    private var playbackSessionLive: Bool {
+        switch audioPlayer.state {
+        case .playing, .paused, .buffering: return true
+        case .ready, .stopped: return false
+        }
+    }
+
+    /// Re-evaluates the sleep assertion after the user setting changes.
+    func refreshSleepPrevention() {
+        sleepPreventer.update(sessionLive: playbackSessionLive)
+    }
+
+    /// System wake: re-assert sleep prevention and re-verify a live Direct
+    /// session. The power assertion normally survives sleep, but wake is the
+    /// one moment it can have been lost, so re-evaluate unconditionally
+    /// (edge-triggered, cheap). The hogged DAC is the fragile case: sleep
+    /// can suspend it and coreaudiod may reconfigure the stream or drop the
+    /// claim. The per-second format poll would catch a change within a tick,
+    /// but that means zero-filling until the stall watchdog notices; an
+    /// explicit check shortly after wake repairs the session cleanly instead.
+    private func handleSystemWake() {
+        sleepPreventer.update(sessionLive: playbackSessionLive)
+        guard audioPlayer.state == .playing else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.audioPlayer.state == .playing else { return }
+            self.audioPlayer.verifySessionAfterWake()
+        }
+    }
+
     let audioPlayer: PlaybackEngine
     var currentFullTrack: FullTrack?
     private var progressUpdateTimer: DispatchSourceTimer?
@@ -134,6 +168,11 @@ class PlaybackManager: NSObject, ObservableObject {
     private var fineSamplingConsumers = 0
     // Detects a pinned engine position (see watchProgressForFreeze).
     private let progressFreezeWatchdog = ProgressFreezeWatchdog()
+    // Holds a power assertion while a session is live so idle sleep can't
+    // suspend the engine or drop a hogged DAC mid-album (see SleepPreventer).
+    private let sleepPreventer = SleepPreventer()
+    // Re-arms sleep prevention and re-verifies the hogged session on wake.
+    private var wakeObserver: NSObjectProtocol?
     var restoredPosition: Double = 0
 
     /// Position to seek to and resume from once a restored track settles in
@@ -200,9 +239,18 @@ class PlaybackManager: NSObject, ObservableObject {
         restoreAudioEffectsSettings()
         observeRepeatModeForLookahead()
         observeStationEdits()
+
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.handleSystemWake()
+        }
     }
 
     deinit {
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
         stop()
         stopProgressUpdateTimer()
     }
@@ -1126,6 +1174,11 @@ extension PlaybackManager: AudioPlayerDelegate {
             case .ready:
                 self.stopProgressUpdateTimer()
             }
+
+            // Keep the sleep assertion in step with the session: held while
+            // something is loaded or playing, released once the engine is
+            // stopped or ready again.
+            self.sleepPreventer.update(sessionLive: self.playbackSessionLive)
 
             // Finish a deferred restore-resume: the startPaused load has now
             // settled in `.paused`, so the asset is open and the seek+resume is

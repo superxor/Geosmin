@@ -360,6 +360,14 @@ public class PlaybackEngine: NSObject {
         (backend as? DirectPlaybackBackend)?.decodeErrors
     }
 
+    /// Direct mode only: re-verify the live session after system wake - the
+    /// hogged DAC and coreaudiod may have been suspended or reconfigured
+    /// while the Mac slept. No-op in shared mode, where the system mixer
+    /// recovers on its own.
+    public func verifySessionAfterWake() {
+        (backend as? DirectPlaybackBackend)?.verifySessionAfterWake()
+    }
+
     /// Direct mode only: ring-buffer fill in bytes as seen by the last render
     /// callback. Nil in shared mode.
     public var bufferedBytes: Int? {

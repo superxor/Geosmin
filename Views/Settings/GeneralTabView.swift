@@ -33,6 +33,9 @@ struct GeneralTabView: View {
     @AppStorage("automaticUpdatesEnabled")
     private var automaticUpdatesEnabled = false
 
+    @AppStorage("preventSleepDuringPlayback")
+    private var preventSleepDuringPlayback = true
+
     @AppStorage("directOutputEnabled")
     private var directOutputEnabled = false
 
@@ -134,6 +137,13 @@ struct GeneralTabView: View {
                 replayGainPreampRow
                     .disabled(!replayGainEnabled || directOutputEnabled)
                     .padding(.leading, dependentIndent)
+
+                Toggle("Prevent sleep during playback", isOn: $preventSleepDuringPlayback)
+                    // swiftlint:disable:next line_length
+                    .help("Keeps the Mac awake while a track is loaded or playing, so idle sleep can't interrupt playback or drop the DAC. Paused sessions count too; display sleep and manual sleep are unaffected.")
+                    .onChange(of: preventSleepDuringPlayback) { _, _ in
+                        playbackManager.refreshSleepPrevention()
+                    }
             }
         }
         .formStyle(.grouped)
