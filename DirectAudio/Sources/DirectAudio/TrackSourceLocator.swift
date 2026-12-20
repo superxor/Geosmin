@@ -43,7 +43,7 @@ public struct TrackSourceLocator: Equatable, Sendable {
                 parts.append("end=\(max(0, endSeconds))")
             }
             if let cueFilename, !cueFilename.isEmpty,
-               let encoded = cueFilename.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+               let encoded = cueFilename.addingPercentEncoding(withAllowedCharacters: Self.sheetNameAllowedCharacters) {
                 parts.append("sheet=\(encoded)")
             }
             return "\(backingURL.path)#\(parts.joined(separator: "&"))"
@@ -78,14 +78,20 @@ public struct TrackSourceLocator: Equatable, Sendable {
 
         if fragment.hasPrefix("cue=") {
             let params = parseQuery(fragment)
+            // Double("nan")/Double("inf") parse successfully, so timestamps
+            // need an explicit finiteness check: a corrupt or hand-edited
+            // fragment must fall back to a plain file instead of yielding a
+            // locator with unusable seek offsets.
             if let trackStr = params["cue"], let trackNum = Int(trackStr),
-               let startStr = params["start"], let start = Double(startStr) {
+               let startStr = params["start"], let start = Double(startStr), start.isFinite {
                 let end = params["end"].flatMap(Double.init)
-                let sheet = params["sheet"]?.removingPercentEncoding
-                return TrackSourceLocator(
-                    backingURL: URL(fileURLWithPath: basePath),
-                    kind: .cue(trackNumber: trackNum, startSeconds: start, endSeconds: end, cueFilename: sheet)
-                )
+                if end.map({ $0.isFinite }) ?? true {
+                    let sheet = params["sheet"]?.removingPercentEncoding
+                    return TrackSourceLocator(
+                        backingURL: URL(fileURLWithPath: basePath),
+                        kind: .cue(trackNumber: trackNum, startSeconds: start, endSeconds: end, cueFilename: sheet)
+                    )
+                }
             }
         } else if fragment.hasPrefix("sacd=") {
             let params = parseQuery(fragment)
@@ -100,6 +106,13 @@ public struct TrackSourceLocator: Equatable, Sendable {
 
         return TrackSourceLocator(backingURL: URL(fileURLWithPath: path), kind: .file)
     }
+
+    /// Allowed characters for the `sheet=` value. `urlQueryAllowed` alone
+    /// would leave '&' raw, and the fragment parser splits pairs on '&', so
+    /// a cue filename containing '&' (e.g. "Rock & Roll.cue") would be
+    /// truncated on round-trip. Percent-encoding it keeps the value intact.
+    private static let sheetNameAllowedCharacters: CharacterSet =
+        CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&"))
 
     private static func parseQuery(_ fragment: String) -> [String: String] {
         var result: [String: String] = [:]

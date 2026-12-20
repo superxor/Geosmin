@@ -38,5 +38,10 @@ let package = Package(
             dependencies: ["DirectAudio"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        .testTarget(
+            name: "DirectAudioTests",
+            dependencies: ["DirectAudio", "CSACD"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

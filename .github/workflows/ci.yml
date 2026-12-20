@@ -144,6 +144,27 @@ jobs:
           retention-days: 5
           if-no-files-found: ignore
 
+  # DirectAudio package tests: lock-free ring/atomics, DSD decimation,
+  # meters, DoP marker math, virtual-path round-trips, and golden DST
+  # decoder vectors. Media-free by design - SACDLocalFixtureTests
+  # self-skip wherever the multi-gigabyte sample ISO is absent, so this
+  # lane must stay green on a fresh checkout.
+  test:
+    name: DirectAudio Tests
+    runs-on: xcode-27
+    timeout-minutes: 20
+    needs: [lint]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+
+      - name: Run package tests
+        working-directory: DirectAudio
+        run: swift test
+
   # Ad-hoc Release compile check (no secrets, not distributable). Runs on PRs
   # so Release-only breaks are caught before merging or tagging.
   # Signing/notarization/DMG/Sparkle stay in the local release flow.
@@ -215,7 +236,7 @@ jobs:
     name: CI Summary
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [lint, actionlint, build-analyze, release-build]
+    needs: [lint, actionlint, build-analyze, test, release-build]
     if: always()
     steps:
       - name: Verify required jobs
@@ -223,10 +244,12 @@ jobs:
           echo "lint=${{ needs.lint.result }}"
           echo "actionlint=${{ needs.actionlint.result }}"
           echo "build-analyze=${{ needs.build-analyze.result }}"
+          echo "test=${{ needs.test.result }}"
           echo "release-build=${{ needs.release-build.result }}"
           if [ "${{ needs.lint.result }}" != "success" ] || \
              [ "${{ needs.actionlint.result }}" != "success" ] || \
-             [ "${{ needs.build-analyze.result }}" != "success" ]; then
+             [ "${{ needs.build-analyze.result }}" != "success" ] || \
+             [ "${{ needs.test.result }}" != "success" ]; then
             echo "::error::One or more required checks failed"
             exit 1
           fi
