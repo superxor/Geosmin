@@ -77,7 +77,6 @@ struct LibraryTabView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
         .padding(5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(refreshOverlay)

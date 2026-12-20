@@ -111,7 +111,6 @@ struct AppearanceTabView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
         .padding(5)
         .onChange(of: colorMode) { _, newValue in
             updateAppearance(newValue)

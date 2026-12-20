@@ -62,7 +62,6 @@ struct IntegrationsTabView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
         .padding(5)
         .alert("Disconnect from Last.fm?", isPresented: $showDisconnectConfirmation) {
             Button("Cancel", role: .cancel) { }

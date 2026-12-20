@@ -147,7 +147,6 @@ struct GeneralTabView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
         .padding(5)
         .sheet(isPresented: $showDACCapabilities) {
             DACCapabilitiesView(playbackManager: playbackManager, dismissTitle: "Done") {
