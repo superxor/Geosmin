@@ -104,6 +104,7 @@ enum DiagnosticSnapshot {
                 "onlineLyricsEnabled": defaults.boolOrNull("onlineLyricsEnabled"),
                 "artistInfoFetchEnabled": defaults.boolOrNull("artistInfoFetchEnabled"),
                 "artistInfoPeriodicRefreshEnabled": defaults.boolOrNull("artistInfoPeriodicRefreshEnabled"),
+                "albumCoverFetchEnabled": defaults.boolOrNull("albumCoverFetchEnabled"),
                 "internetRadioEnabled": defaults.boolOrNull("internetRadioEnabled")
             ]
         ]

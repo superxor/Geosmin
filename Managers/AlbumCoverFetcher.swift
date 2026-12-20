@@ -70,7 +70,10 @@ class AlbumCoverFetcher {
             var consecutiveFailures = 0
             var stoppedEarly = false
 
-            for album in albums {
+            // Labeled: the breaker's break must exit THIS loop, not just the
+            // switch case (a plain break inside the switch would keep the
+            // loop querying every remaining album after the breaker trips).
+            coverLoop: for album in albums {
                 guard !Task.isCancelled, self.isFetchEnabled else {
                     Logger.info("Cover fetch stopped")
                     stoppedEarly = true
@@ -88,11 +91,11 @@ class AlbumCoverFetcher {
                 try? await Task.sleep(nanoseconds: UInt64(Self.MusicBrainz.rateLimitDelay * 1_000_000_000))
                 guard !Task.isCancelled else {
                     stoppedEarly = true
-                    break
+                    break coverLoop
                 }
 
                 switch await Self.fetchCover(title: title, artist: album.artist) {
-                case .success(let data, let releaseId):
+                case let .success(data, releaseId):
                     consecutiveFailures = 0
                     // A downloaded cover that fails local compression is not a
                     // miss: leave the album unstamped so a later run retries
@@ -117,7 +120,7 @@ class AlbumCoverFetcher {
                     if consecutiveFailures >= Self.maxConsecutiveFailures {
                         Logger.warning("Stopping cover fetch after \(Self.maxConsecutiveFailures) consecutive failures (likely offline)")
                         stoppedEarly = true
-                        break
+                        break coverLoop
                     }
                 }
 
