@@ -735,16 +735,19 @@ struct PlayerTrackDetailsView: View, Equatable {
             // Persistent direct-output device status (DAC unplugged, awaiting
             // reconnection). Sits under the badges so it never shifts the
             // track layout; cleared by PlaybackManager when playback resumes.
+            // Long messages marquee back and forth so they stay fully
+            // readable in the narrow row instead of truncating.
             if let directStatusText {
                 HStack(spacing: 5) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 10))
                         .foregroundColor(.orange)
-                    Text(directStatusText)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.orange)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    MarqueeText(
+                        text: directStatusText,
+                        font: .system(size: 11),
+                        color: .orange
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(height: 15)
                 .frame(maxWidth: .infinity, alignment: .leading)
