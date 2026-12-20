@@ -10,6 +10,14 @@ on:
         required: true
         type: string
 
+# Same repo-wide group as ci.yml: the self-hosted runner shares one
+# workspace path across jobs, so the DMG build and any CI run must never
+# overlap in the same tree. (See the ci.yml comment for the collision this
+# prevents.) Queued behind in-flight runs; never cancels them.
+concurrency:
+  group: geosmin-single-runner
+  cancel-in-progress: false
+
 permissions:
   contents: write
 

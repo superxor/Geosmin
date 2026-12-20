@@ -24,12 +24,19 @@ on:
       - '**/*.md'
   workflow_dispatch:
 
-# Cancel superseded runs on the same ref. PRs cancel-in-progress (push a new
-# commit, the old run dies); main/tag runs are left to finish so release checks
-# aren't interrupted.
+# Serialize every run on the single self-hosted runner. The runner reuses
+# one workspace path across jobs - one source tree, one .build/.derived -
+# so two overlapping runs corrupt each other's build artifacts. That is
+# not hypothetical: a main push and a v2.5.0 tag push seconds apart ran
+# their DirectAudio Tests jobs concurrently in the same .build, and one
+# run's xctest died on the corrupted artifacts (SIGTRAP) while the other
+# passed. The old per-ref group let main and tag runs overlap; release.yml
+# joins the same group so a tag's CI and DMG build cannot overlap either.
+# cancel-in-progress stays false on purpose: a queued run is cheap, a
+# cancelled release build mid-DMG is not.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: geosmin-single-runner
+  cancel-in-progress: false
 
 permissions:
   contents: read
