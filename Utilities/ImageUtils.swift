@@ -287,12 +287,18 @@ enum ImageUtils {
         return cache
     }()
 
+    private static func dominantCacheKey(id: UUID, imageData: Data) -> NSString {
+        "\(id.uuidString)-\(imageData.artworkFingerprint)-dominantColors" as NSString
+    }
+
     /// Returns cached dominant colors for the given ID, extracting from imageData on cache miss.
+    /// A miss costs the full artwork decode plus grid sampling (tens of ms) -
+    /// prefer the async overload off the main actor.
     static func cachedDominantColors(
         id: UUID,
         imageData: Data
     ) -> [NSColor] {
-        let cacheKey = "\(id.uuidString)-\(imageData.artworkFingerprint)-dominantColors" as NSString
+        let cacheKey = dominantCacheKey(id: id, imageData: imageData)
         if let cached = colorCache.object(forKey: cacheKey) {
             return cached.colors
         }
@@ -302,10 +308,36 @@ enum ImageUtils {
         return colors
     }
 
+    /// Cache-only dominant lookup, so it is safe on the main actor; nil when
+    /// nothing is cached.
+    static func dominantColorsIfCached(
+        id: UUID,
+        imageData: Data
+    ) -> [NSColor]? {
+        colorCache.object(forKey: dominantCacheKey(id: id, imageData: imageData))?.colors
+    }
+
+    /// Cache hit returns immediately; only a real extraction pays for the
+    /// detached hop. Mirrors the async gradient overload.
+    static func dominantColors(
+        id: UUID,
+        imageData: Data
+    ) async -> [NSColor] {
+        if let cached = dominantColorsIfCached(id: id, imageData: imageData), !cached.isEmpty {
+            return cached
+        }
+
+        return await Task.detached(priority: .userInitiated) {
+            cachedDominantColors(id: id, imageData: imageData)
+        }.value
+    }
+
     static func seedDominantColors(_ colors: [NSColor], id: UUID, imageData: Data) {
         guard !colors.isEmpty else { return }
-        let cacheKey = "\(id.uuidString)-\(imageData.artworkFingerprint)-dominantColors" as NSString
-        colorCache.setObject(CachedNSColors(colors: colors), forKey: cacheKey)
+        colorCache.setObject(
+            CachedNSColors(colors: colors),
+            forKey: dominantCacheKey(id: id, imageData: imageData)
+        )
     }
 
     private static func gradientCacheKey(id: UUID, imageData: Data, isDark: Bool) -> NSString {
@@ -353,6 +385,42 @@ enum ImageUtils {
     static func compressStationArtwork(from imageData: Data) -> Data? {
         compressImage(from: imageData, maxDimension: 480)
     }
+
+    // MARK: - Thumbnails
+
+    private static let thumbnailCache: NSCache<NSString, CachedNSImage> = {
+        let cache = NSCache<NSString, CachedNSImage>()
+        cache.countLimit = 500
+        return cache
+    }()
+
+    /// Downsampled artwork thumbnail for display at `side` points (decoded at
+    /// 2x for retina). Decoding full-size artwork costs tens of ms - far too
+    /// much for a main-thread body pass - so the whole pipeline (content
+    /// fingerprint, cache check, ImageIO decode) runs on a detached task.
+    /// ImageIO can use the embedded thumbnail or a downsampled decode, which
+    /// keeps even the cold path cheap.
+    static func thumbnailImage(imageData: Data, side: CGFloat) async -> NSImage? {
+        await Task.detached(priority: .userInitiated) {
+            let cacheKey = "\(imageData.artworkFingerprint)-\(Int(side))" as NSString
+            if let cached = thumbnailCache.object(forKey: cacheKey)?.image {
+                return cached
+            }
+            guard let source = CGImageSourceCreateWithData(imageData as CFData, nil) else { return nil }
+            let options = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: Int(side * 2),
+                kCGImageSourceShouldCacheImmediately: true
+            ] as CFDictionary
+            guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+            let image = NSImage(
+                cgImage: cgImage,
+                size: NSSize(width: CGFloat(cgImage.width) / 2, height: CGFloat(cgImage.height) / 2)
+            )
+            thumbnailCache.setObject(CachedNSImage(image: image), forKey: cacheKey)
+            return image
+        }.value
+    }
 }
 
 // MARK: - Color Cache Object
@@ -360,6 +428,13 @@ enum ImageUtils {
 private class CachedNSColors: NSObject {
     let colors: [NSColor]
     init(colors: [NSColor]) { self.colors = colors }
+}
+
+// MARK: - Thumbnail Cache Object
+
+private class CachedNSImage: NSObject {
+    let image: NSImage
+    init(image: NSImage) { self.image = image }
 }
 
 // MARK: - Deterministic Hash

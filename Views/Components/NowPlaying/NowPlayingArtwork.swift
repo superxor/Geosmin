@@ -68,7 +68,14 @@ enum NowPlayingArtwork {
     /// Primary artwork color, used to tint controls / highlights. Falls back to the
     /// accent color when tinting is disabled or artwork colors are unavailable.
     static func tint(for source: NowPlayingSource?, useArtworkTint: Bool) -> Color {
-        guard useArtworkTint, let dominant = source?.dominantColors.first else {
+        tint(from: source?.dominantColors ?? [], useArtworkTint: useArtworkTint)
+    }
+
+    /// Same, from an already-resolved palette. Surfaces that resolve colors off
+    /// the main thread (the player bar) pass their state instead of re-reading
+    /// the cache during body evaluation.
+    static func tint(from dominantColors: [NSColor], useArtworkTint: Bool) -> Color {
+        guard useArtworkTint, let dominant = dominantColors.first else {
             // Use the system accent (the empty AccentColor asset means Color.accentColor won't track it).
             return Color(nsColor: .controlAccentColor)
         }
@@ -85,10 +92,19 @@ enum NowPlayingArtwork {
     ///   dark mode); when `false` it is deepened for light surfaces (the player bar
     ///   in light mode).
     static func controlColor(for source: NowPlayingSource?, useArtworkTint: Bool, isDarkBackground: Bool) -> Color {
+        controlColor(
+            from: source?.dominantColors ?? [],
+            useArtworkTint: useArtworkTint,
+            isDarkBackground: isDarkBackground
+        )
+    }
+
+    /// Same, from an already-resolved palette. See `tint(from:useArtworkTint:)`.
+    static func controlColor(from dominantColors: [NSColor], useArtworkTint: Bool, isDarkBackground: Bool) -> Color {
         // Tinting off: use the system accent (the empty AccentColor asset means Color.accentColor won't track it).
         guard useArtworkTint else { return Color(nsColor: .controlAccentColor) }
         // Tinting on but nothing playing: transport controls use the primary label color.
-        guard let dominant = source?.dominantColors.first else { return .primary }
+        guard let dominant = dominantColors.first else { return .primary }
 
         let srgb = dominant.usingColorSpace(.sRGB) ?? dominant
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0

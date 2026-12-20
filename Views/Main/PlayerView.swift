@@ -67,6 +67,13 @@ struct PlayerView: View {
     private var playerBarBackgroundStyle: PlayerBarBackgroundStyle = .fullWidth
 
     @State private var gradientColors: [Color] = []
+    /// Dominant colors for the current source, resolved off the main thread
+    /// (see refreshArtworkColors). Empty on a cold cache: controls fall back
+    /// to the accent/primary colors until the extraction lands.
+    @State private var dominantColors: [NSColor] = []
+    /// Extraction task for the current source; cancelled when the source
+    /// changes so a superseded track's colors can't land late.
+    @State private var artworkColorTask: Task<Void, Never>?
     @State private var playButtonPressed = false
     @State private var isMuted = false
     @State private var previousVolume: Float = 0.7
@@ -105,16 +112,16 @@ struct PlayerView: View {
             setupInitialState()
         }
         .onChange(of: playbackManager.currentTrack?.id) {
-            updateGradientColors()
+            refreshArtworkColors()
         }
         .onChange(of: playbackManager.currentStation?.artworkCacheID) {
-            updateGradientColors()
+            refreshArtworkColors()
         }
         .onChange(of: colorScheme) {
-            updateGradientColors()
+            refreshArtworkColors()
         }
         .onChange(of: useArtworkColors) {
-            updateGradientColors()
+            refreshArtworkColors()
         }
     }
 
@@ -574,7 +581,7 @@ struct PlayerView: View {
     /// player and immersive mode via `NowPlayingArtwork`), or the accent color when
     /// tinting is disabled.
     private var controlTint: Color {
-        NowPlayingArtwork.tint(for: playbackManager.nowPlayingSource, useArtworkTint: controlsTinted)
+        NowPlayingArtwork.tint(from: dominantColors, useArtworkTint: controlsTinted)
     }
 
     /// Legible, mode-adjusted dominant color for the secondary controls (shuffle/
@@ -582,7 +589,7 @@ struct PlayerView: View {
     /// tinting is disabled.
     private var controlAccent: Color {
         NowPlayingArtwork.controlColor(
-            for: playbackManager.nowPlayingSource,
+            from: dominantColors,
             useArtworkTint: controlsTinted,
             isDarkBackground: colorScheme == .dark
         )
@@ -625,14 +632,53 @@ struct PlayerView: View {
             previousVolume = playbackManager.volume
         }
 
-        updateGradientColors()
+        refreshArtworkColors()
     }
 
-    private func updateGradientColors() {
-        gradientColors = NowPlayingArtwork.gradient(
-            for: playbackManager.nowPlayingSource,
-            isDark: colorScheme == .dark,
-            enabled: useArtworkColors
+    /// Re-resolves the bar's artwork-derived colors for the current source.
+    /// The dominant-color extraction (full artwork decode plus grid sampling,
+    /// tens of ms on a cold cache) runs off the main thread; the gradient
+    /// adjustment after it is cheap HSV math and stays synchronous, so a
+    /// color-scheme switch re-tints the background immediately.
+    private func refreshArtworkColors() {
+        artworkColorTask?.cancel()
+        guard useArtworkColors,
+              let source = playbackManager.nowPlayingSource,
+              let artworkData = source.artworkData else {
+            dominantColors = []
+            gradientColors = []
+            return
+        }
+
+        if let cached = ImageUtils.dominantColorsIfCached(id: source.id, imageData: artworkData) {
+            dominantColors = cached
+            applyGradientColors()
+            return
+        }
+
+        let id = source.id
+        artworkColorTask = Task {
+            let colors = await ImageUtils.dominantColors(id: id, imageData: artworkData)
+            guard !Task.isCancelled else { return }
+            dominantColors = colors
+            applyGradientColors()
+        }
+    }
+
+    /// Cheap once the dominant colors are cached: a gradient-key miss only
+    /// re-runs the HSV adjustment on the cached palette, never the extraction.
+    private func applyGradientColors() {
+        guard useArtworkColors,
+              !dominantColors.isEmpty,
+              let source = playbackManager.nowPlayingSource,
+              let artworkData = source.artworkData else {
+            gradientColors = []
+            return
+        }
+        gradientColors = ImageUtils.cachedBackgroundGradientColors(
+            id: source.id,
+            imageData: artworkData,
+            isDark: colorScheme == .dark
         )
     }
 
@@ -908,22 +954,37 @@ struct AlbumArtworkContent: View {
     let artworkData: Data?
     let placeholderIcon: String
 
+    @State private var thumbnail: NSImage?
+
     var body: some View {
-        if let artworkData,
-           let nsImage = NSImage(data: artworkData) {
-            Image(nsImage: nsImage)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 76, height: 76)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-        } else {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color.secondary.opacity(0.15))
-                .overlay(
-                    Image(systemName: placeholderIcon)
-                        .font(.system(size: 22, weight: .light))
-                        .foregroundColor(.secondary)
-                )
+        Group {
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 76, height: 76)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+            } else {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(Color.secondary.opacity(0.15))
+                    .overlay(
+                        Image(systemName: placeholderIcon)
+                            .font(.system(size: 22, weight: .light))
+                            .foregroundColor(.secondary)
+                    )
+            }
+        }
+        // Decode and downsample off the main thread; the previous thumbnail
+        // stays on screen until the replacement is ready, so track changes
+        // within one album don't flash the placeholder.
+        .task(id: artworkData) {
+            guard let artworkData else {
+                thumbnail = nil
+                return
+            }
+            let loaded = await ImageUtils.thumbnailImage(imageData: artworkData, side: 76)
+            guard !Task.isCancelled else { return }
+            thumbnail = loaded
         }
     }
 }
