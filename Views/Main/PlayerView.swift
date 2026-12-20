@@ -236,6 +236,7 @@ struct PlayerView: View {
         .opacity(transportDisabled ? ViewDefaults.disabledControlOpacity : 1)
         .disabled(transportDisabled)
         .help(playlistManager.isShuffleEnabled ? String(localized: "Disable Shuffle") : String(localized: "Enable Shuffle"))
+        .accessibilityLabel(playlistManager.isShuffleEnabled ? String(localized: "Disable Shuffle") : String(localized: "Enable Shuffle"))
     }
 
     private var transportDisabled: Bool {
@@ -257,6 +258,7 @@ struct PlayerView: View {
         .opacity(transportDisabled ? ViewDefaults.disabledControlOpacity : 1)
         .disabled(transportDisabled)
         .help("Previous")
+        .accessibilityLabel(String(localized: "Previous"))
     }
 
     private var playPauseButton: some View {
@@ -288,6 +290,7 @@ struct PlayerView: View {
         )
         .disabled(playbackManager.currentTrack == nil && playbackManager.currentStation == nil)
         .help(playbackManager.playPauseActionTitle)
+        .accessibilityLabel(playbackManager.playPauseActionTitle)
         .id("playPause")
     }
 
@@ -304,6 +307,7 @@ struct PlayerView: View {
         .tint(controlsTinted ? controlAccent : .primary)
         .hoverEffect(scale: 1.1)
         .help("Next")
+        .accessibilityLabel(String(localized: "Next"))
         .opacity(transportDisabled ? ViewDefaults.disabledControlOpacity : 1)
         .disabled(transportDisabled)
     }
@@ -321,6 +325,7 @@ struct PlayerView: View {
         .buttonStyle(ControlButtonStyle())
         .hoverEffect(scale: 1.1)
         .help(playlistManager.repeatMode.tooltip)
+        .accessibilityLabel(playlistManager.repeatMode.tooltip)
         .opacity(transportDisabled ? ViewDefaults.disabledControlOpacity : 1)
         .disabled(transportDisabled)
     }
@@ -338,6 +343,7 @@ struct PlayerView: View {
         .buttonStyle(ControlButtonStyle())
         .hoverEffect(scale: 1.1)
         .help(String(localized: "A-B Repeat"))
+        .accessibilityLabel(String(localized: "A-B Repeat"))
         .opacity(transportDisabled || playbackManager.hasStation ? ViewDefaults.disabledControlOpacity : 1)
         .disabled(transportDisabled || playbackManager.hasStation)
         .popover(isPresented: $showABALoopPopover, arrowEdge: .top) {
@@ -439,6 +445,7 @@ struct PlayerView: View {
         .buttonStyle(.plain)
         .hoverEffect(scale: 1.1)
         .help(isMuted ? String(localized: "Unmute") : String(localized: "Mute"))
+        .accessibilityLabel(isMuted ? String(localized: "Unmute") : String(localized: "Mute"))
     }
 
     private var volumeSlider: some View {
@@ -504,6 +511,7 @@ struct PlayerView: View {
         .buttonStyle(PlainButtonStyle())
         .hoverEffect(scale: 1.1)
         .help(rightSidebarContent == .queue ? String(localized: "Hide Queue") : String(localized: "Show Queue"))
+        .accessibilityLabel(rightSidebarContent == .queue ? String(localized: "Hide Queue") : String(localized: "Show Queue"))
     }
     
     private var immersiveButton: some View {
@@ -525,6 +533,7 @@ struct PlayerView: View {
         .opacity(playbackManager.hasPlayableContent ? 1.0 : 0.5)
         .hoverEffect(scale: playbackManager.hasPlayableContent ? 1.1 : 1.0)
         .help("Open Immersive Mode")
+        .accessibilityLabel(String(localized: "Open Immersive Mode"))
     }
 
     private var miniPlayerButton: some View {
@@ -545,6 +554,7 @@ struct PlayerView: View {
         .opacity(playbackManager.hasPlayableContent ? 1.0 : 0.5)
         .hoverEffect(scale: playbackManager.hasPlayableContent ? 1.1 : 1.0)
         .help("Open Mini Player")
+        .accessibilityLabel(String(localized: "Open Mini Player"))
     }
 
     private var lyricsButton: some View {
@@ -564,6 +574,7 @@ struct PlayerView: View {
         .opacity(hasCurrentTrack ? 1.0 : 0.5)
         .hoverEffect(scale: hasCurrentTrack ? 1.1 : 1.0)
         .help(rightSidebarContent == .lyrics ? String(localized: "Hide Lyrics") : String(localized: "Show Lyrics"))
+        .accessibilityLabel(rightSidebarContent == .lyrics ? String(localized: "Hide Lyrics") : String(localized: "Show Lyrics"))
     }
 
     // MARK: - Computed Properties
@@ -886,6 +897,7 @@ struct FavoriteButtonView: View, Equatable {
         .focusable(false)
         .hoverEffect(scale: 1.15)
         .help(isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"))
+        .accessibilityLabel(isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"))
     }
 }
 

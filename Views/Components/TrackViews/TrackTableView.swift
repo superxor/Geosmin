@@ -357,8 +357,8 @@ struct TrackTableView: View {
                                             .foregroundStyle(.tint)
                                     }
                                     .buttonStyle(.plain)
-                                    .help("Play \(albumName)")
-                                    .accessibilityLabel("Play \(albumName)")
+                                    .help(String(localized: "Play \(albumName)"))
+                                    .accessibilityLabel(String(localized: "Play \(albumName)"))
 
                                     Text(albumName)
                                         .font(.system(size: 14, weight: .semibold))
@@ -814,6 +814,7 @@ private struct TrackTitleCell: View {
                                 .frame(width: 22, height: 22)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(isCurrentTrack && isPlaying ? String(localized: "Pause") : String(localized: "Play"))
                     }
                 }
                 .frame(width: ViewDefaults.listArtworkSize, height: ViewDefaults.listArtworkSize)
@@ -832,6 +833,7 @@ private struct TrackTitleCell: View {
                                 .foregroundColor(.primary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(isCurrentTrack && isPlaying ? String(localized: "Pause") : String(localized: "Play"))
                     }
                 }
                 .animation(.none, value: isSelected)
@@ -901,6 +903,7 @@ private struct FavoriteButtonCell: View {
                 .foregroundColor(isFavorite ? .yellow : .secondary)
         })
         .buttonStyle(.plain)
+        .accessibilityLabel(isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"))
     }
 }
 
