@@ -252,6 +252,22 @@ class MenuBarManager: NSObject {
         showMiniPlayerItem.isEnabled = playbackManager.hasPlayableContent
         menu.addItem(showMiniPlayerItem)
 
+        // Settings. In .accessory mode there is no app menu, so the usual
+        // entry point (Cmd+,) doesn't exist; this is the only way in.
+        let settingsItem = NSMenuItem(
+            title: String(localized: "Settings"),
+            action: #selector(openSettings),
+            keyEquivalent: ""
+        )
+        settingsItem.target = self
+        settingsItem.isEnabled = true
+        if #available(macOS 26.0, *) {
+            settingsItem.image = NSImage(systemSymbolName: Icons.settings, accessibilityDescription: nil)
+            settingsItem.image?.size = NSSize(width: 16, height: 16)
+            settingsItem.image?.isTemplate = true
+        }
+        menu.addItem(settingsItem)
+
         menu.addItem(NSMenuItem.separator())
 
         // Quit
@@ -317,6 +333,19 @@ class MenuBarManager: NSObject {
                     window.level = .normal // Return to normal
                 }
             }
+        }
+    }
+
+    @objc
+    private func openSettings() {
+        // Settings is a sheet on the main window (ContentView listens for the
+        // OpenSettings notification). In .accessory mode the window is hidden
+        // and there is no app menu, so restore the full UI first, then post
+        // the notification once the window is on screen - a sheet attached to
+        // an orderOut'd window would be invisible.
+        showMainWindow()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            NotificationCenter.default.post(name: NSNotification.Name("OpenSettings"), object: nil)
         }
     }
 

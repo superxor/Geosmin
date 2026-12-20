@@ -62,9 +62,13 @@ class NotificationManager: ObservableObject {
     }
     
     private let messagesKey = "NotificationTrayMessages"
-    
+
     private init() {
-        loadPersistedMessages()
+        // Tray messages are session-scoped: an error from yesterday's launch
+        // must not resurface as if it were current. Older builds persisted
+        // them under this key; clear any leftover copy once, then never write
+        // again.
+        UserDefaults.standard.removeObject(forKey: messagesKey)
     }
     
     // MARK: - Activity Management
@@ -119,71 +123,22 @@ class NotificationManager: ObservableObject {
     
     func addMessage(_ type: NotificationType, _ title: String) {
         DispatchQueue.main.async {
-            let message = NotificationMessage(type: type, title: title)
-            self.messages.append(message)
-            self.saveMessages()
+            self.messages.append(NotificationMessage(type: type, title: title))
         }
     }
     
     func clearMessages() {
         DispatchQueue.main.async {
             self.messages.removeAll()
-            self.saveMessages()
         }
     }
     
     func removeMessage(_ message: NotificationMessage) {
         DispatchQueue.main.async {
             self.messages.removeAll { $0.id == message.id }
-            self.saveMessages()
-        }
-    }
-    
-    // MARK: - Persistence
-    
-    private func saveMessages() {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        
-        if let encoded = try? encoder.encode(messages) {
-            UserDefaults.standard.set(encoded, forKey: messagesKey)
-        }
-    }
-    
-    private func loadPersistedMessages() {
-        guard let data = UserDefaults.standard.data(forKey: messagesKey) else { return }
-        
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        
-        if let decoded = try? decoder.decode([NotificationMessage].self, from: data) {
-            messages = decoded
         }
     }
 }
-
-// Make NotificationMessage conform to Codable for persistence
-extension NotificationMessage: Codable {
-    enum CodingKeys: String, CodingKey {
-        case type, title, timestamp
-    }
-    
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(type, forKey: .type)
-        try container.encode(title, forKey: .title)
-        try container.encode(timestamp, forKey: .timestamp)
-    }
-    
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.type = try container.decode(NotificationType.self, forKey: .type)
-        self.title = try container.decode(String.self, forKey: .title)
-        self.timestamp = try container.decode(Date.self, forKey: .timestamp)
-    }
-}
-
-extension NotificationType: Codable {}
 
 // MARK: - Notification Tray View
 
