@@ -80,6 +80,10 @@ extension PlaylistManager {
             
         case "composer":
             return evaluateStringRule(track.composer, condition: rule.condition, value: rule.value)
+
+        case "format":
+            // Mirrors the SQL path: the stored codec string, case-insensitive.
+            return evaluateStringRule(track.codec ?? "", condition: rule.condition, value: rule.value)
             
         case "albumArtist":
             return evaluateStringRule(track.albumArtist ?? "", condition: rule.condition, value: rule.value)

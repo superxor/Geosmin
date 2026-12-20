@@ -30,6 +30,7 @@ enum SmartField: String, CaseIterable, Identifiable {
     case albumArtist
     case genre
     case composer
+    case format
     case filename
     // Numeric fields
     case year
@@ -53,6 +54,7 @@ enum SmartField: String, CaseIterable, Identifiable {
         case .albumArtist: return String(localized: "Album Artist")
         case .genre: return String(localized: "Genre")
         case .composer: return String(localized: "Composer")
+        case .format: return String(localized: "Format")
         case .filename: return String(localized: "Full Path")
         case .year: return String(localized: "Year")
         case .playCount: return String(localized: "Play Count")
@@ -67,7 +69,7 @@ enum SmartField: String, CaseIterable, Identifiable {
 
     var valueKind: SmartFieldValueKind {
         switch self {
-        case .title, .artist, .album, .albumArtist, .genre, .composer, .filename:
+        case .title, .artist, .album, .albumArtist, .genre, .composer, .format, .filename:
             return .text
         case .year, .playCount, .trackNumber, .discNumber:
             return .number

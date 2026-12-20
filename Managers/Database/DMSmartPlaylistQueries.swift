@@ -191,6 +191,12 @@ extension DatabaseManager {
         case "composer":
             return buildComposerExpression(rule: rule, artists: artists)
 
+        case "format":
+            // Matches the stored codec string (case-insensitive), e.g. "flac",
+            // "mp3", "dsd". Legacy free-form codec values (dsf/dsdiff) still
+            // match their own spellings until a rescan normalizes them.
+            return buildStringExpression(column: Track.Columns.codec, rule: rule)
+
         case "duration":
             return buildNumericExpression(column: Track.Columns.duration, rule: rule)
 
