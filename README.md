@@ -48,7 +48,7 @@ You can toggle it in **Settings → General → Playback** under **Direct output
 | Output | macOS system output | Any connected Core Audio device (or system output if unset) |
 | Radio | Crescendo | Automatically falls back to Crescendo for streams |
 
-When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like WMA or Musepack), Geosmin will let you know and suggest turning Direct mode off.
+When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like WMA or Musepack), Geosmin will let you know and suggest turning Direct mode off. Multichannel files (5.1 FLAC and the like) play front left/right only in Direct mode — the remaining channels are dropped rather than downmixed, because downmixing would process the samples and break bit-exactness. Geosmin notifies you when a multichannel file starts, and the signal-path panel lists what was dropped; normal mode downmixes through the system mixer.
 
 ### Checking what your DAC supports
 

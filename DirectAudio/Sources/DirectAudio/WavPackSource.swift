@@ -53,6 +53,7 @@ final class WavPackSource: SampleSource {
             signal = DirectSignal(
                 sampleRate: pcmRate,
                 channels: min(ch, 2),
+                sourceChannels: 2,
                 bitDepth: 24,
                 bitPerfect: true,
                 transport: "dop",
@@ -73,6 +74,7 @@ final class WavPackSource: SampleSource {
             signal = DirectSignal(
                 sampleRate: rawRate,
                 channels: min(ch, 2),
+                sourceChannels: ch,
                 bitDepth: bits,
                 bitPerfect: lossless,
                 transport: "pcm",

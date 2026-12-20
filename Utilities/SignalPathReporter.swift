@@ -94,6 +94,12 @@ enum SignalPathReporter {
                 .joined(separator: " - ")
             sourceRows.append(.init(label: "Track", value: title))
             sourceRows.append(.init(label: "File", value: fileDescription(track)))
+            // Direct mode drops everything but front L/R from multichannel
+            // files (a downmix would process the samples). Say what was
+            // dropped instead of letting the missing channels go unnoticed.
+            if let sourceChannels = manager.audioPlayer.multichannelSourceChannels {
+                sourceRows.append(.init(label: "Channels", value: "\(sourceChannels) in file - front left/right sent"))
+            }
         } else {
             sourceRows.append(.init(label: "Track", value: "Nothing playing", dimmed: true))
         }

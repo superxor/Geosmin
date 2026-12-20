@@ -3,7 +3,14 @@ import Foundation
 
 public struct DirectSignal: Equatable {
     public let sampleRate: Double
+    /// Channels the DAC actually receives. Direct mode sends front left and
+    /// right only, so a multichannel file reports 2 here.
     public let channels: Int
+    /// Channels the file carries before any truncation - 2 for stereo, 6 for
+    /// 5.1, and so on. `sourceChannels > channels` means the player dropped
+    /// channels; the app surfaces that as a warning (downmixing inside direct
+    /// mode would process the samples and break bit-perfect).
+    public let sourceChannels: Int
     public let bitDepth: Int
     public let bitPerfect: Bool
     /// pcm or dop
@@ -13,6 +20,7 @@ public struct DirectSignal: Equatable {
     public init(
         sampleRate: Double,
         channels: Int,
+        sourceChannels: Int,
         bitDepth: Int,
         bitPerfect: Bool,
         transport: String,
@@ -20,6 +28,7 @@ public struct DirectSignal: Equatable {
     ) {
         self.sampleRate = sampleRate
         self.channels = channels
+        self.sourceChannels = sourceChannels
         self.bitDepth = bitDepth
         self.bitPerfect = bitPerfect
         self.transport = transport
@@ -43,6 +52,10 @@ public struct DirectSignal: Equatable {
         return "Direct"
     }
 
+    /// Stream-format identity for gapless-splice decisions: what the DAC
+    /// receives, not what the file carried. sourceChannels is deliberately
+    /// excluded - a 5.1 track truncated to front L/R presents the same stereo
+    /// signal as a stereo track, so splicing them must not restart the stream.
     public func matches(_ other: DirectSignal?) -> Bool {
         guard let other else { return false }
         return sampleRate == other.sampleRate && bitDepth == other.bitDepth && transport == other.transport && channels == other.channels
@@ -226,7 +239,7 @@ final class PCMSource: SampleSource {
             ExtAudioFileDispose(file)
             throw DirectFailure(message: "Couldn't decode \(url.lastPathComponent) without converting it")
         }
-        signal = DirectSignal(sampleRate: rate, channels: min(channels, 2), bitDepth: bits, bitPerfect: bitPerfect, transport: "pcm", dsdRate: nil)
+        signal = DirectSignal(sampleRate: rate, channels: min(channels, 2), sourceChannels: channels, bitDepth: bits, bitPerfect: bitPerfect, transport: "pcm", dsdRate: nil)
     }
 
     deinit { ExtAudioFileDispose(file) }
@@ -348,6 +361,7 @@ final class DSDSource: SampleSource {
         signal = DirectSignal(
             sampleRate: carrier,
             channels: 2,
+            sourceChannels: 2,
             bitDepth: 24,
             bitPerfect: true,
             transport: "dop",

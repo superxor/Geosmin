@@ -41,6 +41,9 @@ final class DirectPlaybackBackend: PlaybackBackend {
     /// Device last announced as exposing no hardware volume; the notice
     /// repeats only when a different device starts (see noteNoHardwareVolume).
     private var volumeNoticeDevice: String?
+    /// File last announced as multichannel; the truncation notice repeats only
+    /// when a different file starts (see noteMultichannelTruncation).
+    private var multichannelNoticeURL: URL?
 
     init() {
         FFmpegDirectSource.register()
@@ -102,6 +105,13 @@ final class DirectPlaybackBackend: PlaybackBackend {
     var decodeErrors: Int { Int(output.decodeErrors) }
     /// Ring-buffer fill in bytes as seen by the last render callback.
     var bufferedBytes: Int { Int(output.bufferedBytes) }
+    /// Channels the current file carries before direct mode's front-L/R
+    /// truncation; nil when stereo or not playing. Direct mode never
+    /// downmixes (that would process the samples), so the app warns instead.
+    var multichannelSourceChannels: Int? {
+        guard let signal = output.signal, signal.sourceChannels > signal.channels else { return nil }
+        return signal.sourceChannels
+    }
     /// Total ring capacity in bytes; lets the UI render fill as a percentage.
     var ringCapacity: Int { Int(output.ringCapacity) }
     /// Latest spectrum frame from the render callback's read-only tap; nil
@@ -341,6 +351,7 @@ final class DirectPlaybackBackend: PlaybackBackend {
         output.nextEntry = { [weak self] afterId in self?.entryAfter(afterId) }
         do {
             try output.start(entry.url, id: entry.entryId.id, deviceName: deviceName)
+            noteMultichannelTruncation(url: entry.url)
             if paused { output.pause() }
             setState(paused ? .paused : .playing)
             publishNowPlaying()
@@ -494,6 +505,20 @@ final class DirectPlaybackBackend: PlaybackBackend {
         guard volumeNoticeDevice != deviceName else { return }
         volumeNoticeDevice = deviceName
         let detail = String(localized: "\(deviceName) doesn't expose hardware volume - use its own control, or switch to shared mode for software volume.")
+        Logger.warning(detail)
+        NotificationManager.shared.addMessage(.warning, detail)
+        PlaybackStatusBanner.announceTransient(detail)
+    }
+
+    /// A Direct-mode file with more than two channels: the decoders keep
+    /// front left and right and drop the rest (a downmix would process the
+    /// samples and break the bit-perfect claim), so say so once per file
+    /// instead of letting channels vanish silently. Playback itself is
+    /// unaffected - this is a warning, not an error.
+    private func noteMultichannelTruncation(url: URL) {
+        guard let channels = multichannelSourceChannels, multichannelNoticeURL != url else { return }
+        multichannelNoticeURL = url
+        let detail = String(localized: "This file has \(channels) channels - direct output sends front left and right only. Switch to shared mode for a downmix.")
         Logger.warning(detail)
         NotificationManager.shared.addMessage(.warning, detail)
         PlaybackStatusBanner.announceTransient(detail)

@@ -145,6 +145,7 @@ final class FFmpegDirectSource: SampleSource {
         signal = DirectSignal(
             sampleRate: Double(rate),
             channels: min(ch, 2),
+            sourceChannels: ch,
             bitDepth: targetBits,
             bitPerfect: true,
             transport: "pcm",

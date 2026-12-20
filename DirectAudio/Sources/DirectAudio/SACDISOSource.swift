@@ -99,6 +99,7 @@ final class SACDISOSource: SampleSource {
         signal = DirectSignal(
             sampleRate: 176_400, // DSD64 (2.8224 MHz) over DoP
             channels: 2,
+            sourceChannels: 2,
             bitDepth: 24,
             bitPerfect: true,
             transport: "dop",

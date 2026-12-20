@@ -11156,6 +11156,17 @@
           }
         }
       }
+    },
+    "This file has %lld channels - direct output sends front left and right only. Switch to shared mode for a downmix." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件有 %lld 个声道 - 直连输出仅发送前置左、右声道。切换到共享模式可将其余声道下混。"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
