@@ -165,7 +165,7 @@ Good file tags help a lot with library grouping and search.
 Unlike upstream Petrichor, Geosmin isn't sandboxed because Direct mode needs exclusive Core Audio access and USB device access.
 
 - Reads folders you add to the library and never modifies your audio files or folder layout. Write access is only used when exporting an M3U playlist.
-- Network access is used to check GitHub Releases for newer versions (opens the release page in your browser, never auto-installs; automatic checks are off by default), and for optional features: artist bios/images and lyrics downloads (off by default), Last.fm scrobbling (inert until you connect an account; stores only a session key in Keychain, never your password), internet radio (on by default, but only contacts the network when you download starter stations or play/add a station), and manual problem reports.
+- Network access is used to check GitHub Releases for newer versions (opens the release page in your browser, never auto-installs; automatic checks are off by default), and for optional features: artist bios/images and lyrics downloads (off by default), Last.fm scrobbling (inert until you connect an account; stores only a session key in Keychain, never your password), internet radio (on by default, but only contacts the network when you download starter stations or play/add a station), and manual problem reports. Station addresses are arbitrary, so the app permits plain-HTTP connections where a station requires them; every other endpoint above is HTTPS.
 - No telemetry or analytics. Your library stays local.
 
 ## License & credits

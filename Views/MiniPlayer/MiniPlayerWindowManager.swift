@@ -21,6 +21,9 @@ final class MiniPlayerWindowManager: NSObject {
     static let shared = MiniPlayerWindowManager()
 
     private static let frameKey = "GeosminMiniPlayerWindow"
+    // Legacy Petrichor-era key: users who upgraded still have their saved mini
+    // player frame under it, and the load path falls back to it on purpose.
+    // Do not remove without a migration that copies the value over.
     private static let legacyFrameKey = "PetrichorMiniPlayerWindow"
 
     private var window: NSWindow?

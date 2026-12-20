@@ -2,7 +2,7 @@
 // RemoteCommandManager class
 //
 // Routes the system transport commands (Control Center, media keys, AirPlay
-// remote) to Petrichor's playback and queue managers. The Now Playing info tile
+// remote) to the playback and queue managers. The Now Playing info tile
 // is published by the engine - see `PlaybackEngine.setNowPlayingMetadata`.
 //
 
@@ -14,7 +14,7 @@ class RemoteCommandManager {
         setupRemoteCommandCenter()
     }
 
-    /// The remote commands Petrichor handles. Single source of truth for remote
+    /// The remote commands Geosmin handles. Single source of truth for remote
     /// command teardown and registration.
     private var managedCommands: [MPRemoteCommand] {
         let center = MPRemoteCommandCenter.shared()

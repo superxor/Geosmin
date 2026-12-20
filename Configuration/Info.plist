@@ -49,8 +49,12 @@
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 
-    <!-- Public radio content may use HTTP on hosts that cannot be enumerated.
-         Destination checks stay in the playback code. -->
+    <!-- Global ATS exception. Internet radio station addresses are arbitrary
+         user-supplied URLs on hosts that cannot be enumerated, so some will be
+         plain HTTP and per-domain exceptions are impractical. Note that this
+         applies to ALL network traffic, not just radio; every other endpoint
+         the app talks to (GitHub Releases, Last.fm, TMDB, problem reports) is
+         HTTPS. Destination checks stay in the playback code. -->
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
