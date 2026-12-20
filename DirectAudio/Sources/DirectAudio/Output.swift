@@ -105,8 +105,29 @@ public final class DirectOutput: @unchecked Sendable {
     /// track boundary at the DAC (not when the decoder finishes reading ahead).
     public var onAdvance: ((_ finishedId: String, _ finishedDuration: Double, _ nextId: String, _ nextURL: URL) -> Void)?
     public var onFinished: (() -> Void)?
-    public private(set) var pendingURL: URL?
-    public private(set) var pendingEntryId: String?
+    /// Successor a splice refused because its signal didn't match: the DAC
+    /// keeps playing the current track and the caller is expected to stop
+    /// and retune to this URL.
+    ///
+    /// Written under `lock` (decode thread during a splice, control thread
+    /// during start/halt/seek) and read from other threads - a bare read of
+    /// a multi-word `URL` would race those writes, the same torn-access
+    /// class the `state`/`signal` locks were added for. The getters take
+    /// the same lock.
+    private var pendingURLState: URL?
+    private var pendingEntryIdState: String?
+
+    public var pendingURL: URL? {
+        lock.lock()
+        defer { lock.unlock() }
+        return pendingURLState
+    }
+
+    public var pendingEntryId: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return pendingEntryIdState
+    }
     /// Same-rate joins completed without stopping the device.
     public private(set) var splices = 0
 
@@ -210,7 +231,30 @@ public final class DirectOutput: @unchecked Sendable {
         let signal: DirectSignal
     }
 
-    private var source: SampleSource?
+    /// The active decoder. The reference is swapped on the decode thread
+    /// (splice) and on the control/main thread (start, seek, halt) and read
+    /// from all of them - an unsynchronized read/write of an object reference
+    /// is not atomic (over-release risk), so every access goes through this
+    /// `sourceLock`-guarded property. The lock is only ever held for the
+    /// reference copy and is always the innermost lock (never held while
+    /// acquiring `reader` or `lock`). Values read off the returned snapshot
+    /// (e.g. `position` while the decoder advances it) can be a frame stale,
+    /// which is fine for progress readouts.
+    private let sourceLock = NSLock()
+    private var sourceState: SampleSource?
+
+    private var source: SampleSource? {
+        get {
+            sourceLock.lock()
+            defer { sourceLock.unlock() }
+            return sourceState
+        }
+        set {
+            sourceLock.lock()
+            sourceState = newValue
+            sourceLock.unlock()
+        }
+    }
     private var deviceID = AudioDeviceID()
     private var procID: AudioDeviceIOProcID?
     private var ring = ByteRing(capacity: 8 * 1024 * 1024)
@@ -314,8 +358,8 @@ public final class DirectOutput: @unchecked Sendable {
         halt()
         lock.lock()
         suppressFinish = false
-        pendingURL = nil
-        pendingEntryId = nil
+        pendingURLState = nil
+        pendingEntryIdState = nil
         sessionGeneration &+= 1
         seekGeneration = 0
         lock.unlock()
@@ -447,8 +491,8 @@ public final class DirectOutput: @unchecked Sendable {
         source = nil
         lock.lock()
         segments.removeAll()
-        pendingURL = nil
-        pendingEntryId = nil
+        pendingURLState = nil
+        pendingEntryIdState = nil
         lock.unlock()
         setState("stopped")
     }
@@ -495,8 +539,8 @@ public final class DirectOutput: @unchecked Sendable {
             duration: currentSeg.duration,
             signal: currentSeg.signal
         )]
-        pendingURL = nil
-        pendingEntryId = nil
+        pendingURLState = nil
+        pendingEntryIdState = nil
         seekGeneration &+= 1
         return true
     }
@@ -698,8 +742,8 @@ public final class DirectOutput: @unchecked Sendable {
         guard next.signal.matches(decoded.signal) else {
             lock.lock()
             if seekGeneration == expectedSeekGen {
-                pendingURL = candidate.url
-                pendingEntryId = candidate.id.isEmpty ? nil : candidate.id
+                pendingURLState = candidate.url
+                pendingEntryIdState = candidate.id.isEmpty ? nil : candidate.id
             }
             lock.unlock()
             return false
@@ -712,8 +756,8 @@ public final class DirectOutput: @unchecked Sendable {
             return true
         }
         let boundaryByte = ring.totalWritten
-        pendingURL = nil
-        pendingEntryId = nil
+        pendingURLState = nil
+        pendingEntryIdState = nil
         source = next
         segments.append(Segment(
             id: candidate.id,

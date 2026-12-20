@@ -3,6 +3,7 @@
 # Paths to include
 included:
   - Application
+  - Core
   - Managers
   - Models
   - Views

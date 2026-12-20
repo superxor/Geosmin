@@ -264,6 +264,11 @@ enum CueSheetParser {
         return String(data: data, encoding: .isoLatin1)
     }
 
+    // The CUE grammar is one linear state machine: a single switch over the
+    // sheet keywords (TITLE/PERFORMER/FILE/TRACK/INDEX/REM/...) with
+    // per-state validation. Splitting it would fragment the parser state;
+    // the complexity is breadth, not depth.
+    // swiftlint:disable:next cyclomatic_complexity
     private static func parse(text: String, cueURL: URL) -> ParsedCueSheet? {
         var discTitle: String?
         var discPerformer: String?
