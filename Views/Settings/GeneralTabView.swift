@@ -57,6 +57,17 @@ struct GeneralTabView: View {
             Section("Behavior") {
                 Toggle("Start at login", isOn: $startAtLogin)
                     .help("Starts app on login")
+                    .onChange(of: startAtLogin) { _, enabled in
+                        // Make the system registration real. On failure, put
+                        // the toggle back and tell the user why.
+                        if let error = LoginItemManager.setEnabled(enabled) {
+                            startAtLogin = !enabled
+                            NotificationManager.shared.addMessage(
+                                .error,
+                                String(localized: "Could not change the start-at-login setting: \(error.localizedDescription)")
+                            )
+                        }
+                    }
                 Toggle("Keep running in menubar on close", isOn: $closeToMenubar)
                     .help("Keeps the app running in the menubar even after closing")
                 Toggle("Hide duplicate songs", isOn: $hideDuplicateTracks)

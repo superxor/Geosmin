@@ -133,6 +133,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         Logger.setMinimumLogLevel(.warning)
         #endif
 
+        // Make the "Start at login" preference real: retry a registration
+        // that never took effect (see LoginItemManager).
+        LoginItemManager.syncWithPreferencesAtLaunch()
+
         // Capture snapshot after state restore and app launch is complete
         DispatchQueue.global(qos: .utility).async {
             DiagnosticSnapshot.write(phase: "Launch")

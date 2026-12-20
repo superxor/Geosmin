@@ -48,7 +48,7 @@ You can toggle it in **Settings → General → Playback** under **Direct output
 | Output | macOS system output | Any connected Core Audio device (or system output if unset) |
 | Radio | Crescendo | Automatically falls back to Crescendo for streams |
 
-When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like WMA or Musepack), Geosmin will prompt you to turn Direct mode off.
+When playback stops or Direct mode is turned off, the DAC is returned to a mixable format and macOS restores your previous default output. Both CUE sheets and SACD ISOs work whether Direct mode is on or off; if you play a lossy or obscure format that Direct mode doesn't decode (like WMA or Musepack), Geosmin will let you know and suggest turning Direct mode off.
 
 ### Checking what your DAC supports
 
@@ -165,7 +165,7 @@ Good file tags help a lot with library grouping and search.
 Unlike upstream Petrichor, Geosmin isn't sandboxed because Direct mode needs exclusive Core Audio access and USB device access.
 
 - Reads folders you add to the library and never modifies your audio files or folder layout. Write access is only used when exporting an M3U playlist.
-- Network access is used to check GitHub Releases for newer versions (opens the release page in your browser, never auto-installs) and for optional features that are off by default: artist bios/images, lyrics downloads, internet radio, Last.fm scrobbling (stores only a session key in Keychain, never your password), and manual problem reports.
+- Network access is used to check GitHub Releases for newer versions (opens the release page in your browser, never auto-installs; automatic checks are off by default), and for optional features: artist bios/images and lyrics downloads (off by default), Last.fm scrobbling (inert until you connect an account; stores only a session key in Keychain, never your password), internet radio (on by default, but only contacts the network when you download starter stations or play/add a station), and manual problem reports.
 - No telemetry or analytics. Your library stays local.
 
 ## License & credits
