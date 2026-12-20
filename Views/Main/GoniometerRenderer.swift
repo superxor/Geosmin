@@ -149,7 +149,9 @@ enum GoniometerRenderer {
         scale: CGFloat
     ) {
         let font = Font.system(size: 9, weight: .medium).monospacedDigit()
-        let scaleText = Text("±\(String(format: "%.2f", Double(scale)))")
+        // Verbatim: a pure numeric annotation (±1.50); no translatable words,
+        // and Xcode cannot derive a catalog symbol from "±%@".
+        let scaleText = Text(verbatim: "±\(String(format: "%.2f", Double(scale)))")
             .font(font)
             .foregroundColor(.white.opacity(0.35))
         context.draw(scaleText, at: CGPoint(x: centerX + half, y: centerY - half - 7), anchor: .trailing)

@@ -9780,6 +9780,258 @@
           }
         }
       }
+    },
+    "%@ DSD files" : {
+      "extractionState" : "manual"
+    },
+    "%@ above 48 kHz" : {
+      "extractionState" : "manual"
+    },
+    "%@ disconnected - playback stopped" : {
+      "extractionState" : "manual"
+    },
+    "%@ disconnected - playback stopped. Plug it back in to resume." : {
+      "extractionState" : "manual"
+    },
+    "%@ doesn't expose hardware volume - use its own control, or switch to shared mode for software volume." : {
+      "extractionState" : "manual"
+    },
+    "%@ reconnected - resuming playback" : {
+      "extractionState" : "manual"
+    },
+    "%@ total plays" : {
+      "extractionState" : "manual"
+    },
+    "%@ tracks played" : {
+      "extractionState" : "manual"
+    },
+    "%lld albums · %lld artists" : {
+      "extractionState" : "manual"
+    },
+    "%lld ms window" : {
+      "extractionState" : "manual"
+    },
+    "%lldh %lldm" : {
+      "extractionState" : "manual"
+    },
+    "A at %@ - now set B." : {
+      "extractionState" : "manual"
+    },
+    "A set - now set B." : {
+      "extractionState" : "manual"
+    },
+    "A-B Repeat" : {
+      "extractionState" : "manual"
+    },
+    "Add folders in Settings → Library and rescan to see statistics." : {
+      "extractionState" : "manual"
+    },
+    "Advertised comes from the device's own rate list. Verify sets the DAC to each rate in turn to check it locks; playback stops while it runs." : {
+      "extractionState" : "manual"
+    },
+    "Automatically check GitHub Releases for new versions" : {
+      "extractionState" : "manual"
+    },
+    "Choose where to save the measured DR, loudness, and loudness-range data" : {
+      "extractionState" : "manual"
+    },
+    "Clear loop" : {
+      "extractionState" : "manual"
+    },
+    "Could not change the start-at-login setting: %@" : {
+      "extractionState" : "manual"
+    },
+    "Could not start this track at its CUE position" : {
+      "extractionState" : "manual"
+    },
+    "DAC CAPABILITIES" : {
+      "extractionState" : "manual"
+    },
+    "DR%lld" : {
+      "extractionState" : "manual"
+    },
+    "Decode error - the track ended early. The file may be corrupted." : {
+      "extractionState" : "manual"
+    },
+    "Decode error in %@ - the track ended early. The file may be corrupted." : {
+      "extractionState" : "manual"
+    },
+    "Direct output is on, so the equalizer and stereo widening are bypassed. The bits going to the DAC are the file's bits." : {
+      "extractionState" : "manual"
+    },
+    "Download on GitHub" : {
+      "extractionState" : "manual"
+    },
+    "Dynamic range over time" : {
+      "extractionState" : "manual"
+    },
+    "Export Analysis CSV" : {
+      "extractionState" : "manual"
+    },
+    "Export Spectrum Image" : {
+      "extractionState" : "manual"
+    },
+    "Export this view as PNG" : {
+      "extractionState" : "manual"
+    },
+    "Exported %lld track measurements to %@" : {
+      "extractionState" : "manual"
+    },
+    "Exported spectrum image to %@" : {
+      "extractionState" : "manual"
+    },
+    "Failed to encode the PNG image" : {
+      "extractionState" : "manual"
+    },
+    "Failed to export PNG: %@" : {
+      "extractionState" : "manual"
+    },
+    "Failed to export analysis CSV: %@" : {
+      "extractionState" : "manual"
+    },
+    "Failed to render the analyzer view" : {
+      "extractionState" : "manual"
+    },
+    "Hi-res" : {
+      "extractionState" : "manual"
+    },
+    "Keeps the Mac awake while a track is loaded or playing, so idle sleep can't interrupt playback or drop the DAC. Paused sessions count too; display sleep and manual sleep are unaffected." : {
+      "extractionState" : "manual"
+    },
+    "Large" : {
+      "extractionState" : "manual"
+    },
+    "Library size" : {
+      "extractionState" : "manual"
+    },
+    "Listening time" : {
+      "extractionState" : "manual"
+    },
+    "Loop active." : {
+      "extractionState" : "manual"
+    },
+    "Looping %@ - %@ (%lld s)." : {
+      "extractionState" : "manual"
+    },
+    "Loudness Range" : {
+      "extractionState" : "manual"
+    },
+    "Loudness over time" : {
+      "extractionState" : "manual"
+    },
+    "Mark two points to loop a section." : {
+      "extractionState" : "manual"
+    },
+    "Medium" : {
+      "extractionState" : "manual"
+    },
+    "Momentary loudness in LUFS per second" : {
+      "extractionState" : "manual"
+    },
+    "Mono stream" : {
+      "extractionState" : "manual"
+    },
+    "No data" : {
+      "extractionState" : "manual"
+    },
+    "No library data yet" : {
+      "extractionState" : "manual"
+    },
+    "No measured tracks yet — measure a track first (right-click → Measure Dynamic Range)." : {
+      "extractionState" : "manual"
+    },
+    "No resampling, no volume math, no EQ between file and DAC." : {
+      "extractionState" : "manual"
+    },
+    "OK" : {
+      "extractionState" : "manual"
+    },
+    "Open Releases Page" : {
+      "extractionState" : "manual"
+    },
+    "PHASE CORRELATION" : {
+      "extractionState" : "manual"
+    },
+    "Per-block dynamic range in dB" : {
+      "extractionState" : "manual"
+    },
+    "Playback is stalling - the output device is not draining audio. Check the DAC, cable, or output routing." : {
+      "extractionState" : "manual"
+    },
+    "Point B must come after point A." : {
+      "extractionState" : "manual"
+    },
+    "Probe DAC rates…" : {
+      "extractionState" : "manual"
+    },
+    "RING FILL" : {
+      "extractionState" : "manual"
+    },
+    "SIGNAL PATH" : {
+      "extractionState" : "manual"
+    },
+    "Search text: %@" : {
+      "extractionState" : "manual"
+    },
+    "Sends integer PCM and DSD-over-PCM straight to the DAC at the file's sample rate. EQ, crossfade, ReplayGain and software volume stay off, because they would change the bits." : {
+      "extractionState" : "manual"
+    },
+    "Set A at current position" : {
+      "extractionState" : "manual"
+    },
+    "Set B at current position" : {
+      "extractionState" : "manual"
+    },
+    "Set point A first." : {
+      "extractionState" : "manual"
+    },
+    "Show signal path" : {
+      "extractionState" : "manual"
+    },
+    "Shows which sample rates the DAC accepts, and verifies them by setting the device to each rate in turn" : {
+      "extractionState" : "manual"
+    },
+    "Skip This Version" : {
+      "extractionState" : "manual"
+    },
+    "Small" : {
+      "extractionState" : "manual"
+    },
+    "Spectrum Analyzer" : {
+      "extractionState" : "manual"
+    },
+    "Statistics" : {
+      "extractionState" : "manual"
+    },
+    "Stop and verify" : {
+      "extractionState" : "manual"
+    },
+    "System output" : {
+      "extractionState" : "manual"
+    },
+    "The analyzer taps the bit-perfect direct output path.\nEnable Direct Output in Settings to use it." : {
+      "extractionState" : "manual"
+    },
+    "The goniometer needs a stereo signal to compare." : {
+      "extractionState" : "manual"
+    },
+    "The output device changed format mid-playback - the track was restarted." : {
+      "extractionState" : "manual"
+    },
+    "Unable to Check for Updates" : {
+      "extractionState" : "manual"
+    },
+    "Update Available" : {
+      "extractionState" : "manual"
+    },
+    "Verifying sets the DAC to each rate in turn, which interrupts whatever is playing." : {
+      "extractionState" : "manual"
+    },
+    "You're Up to Date" : {
+      "extractionState" : "manual"
+    },
+    "live · this track" : {
+      "extractionState" : "manual"
     }
   },
   "version" : "1.1"

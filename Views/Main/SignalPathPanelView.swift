@@ -110,7 +110,10 @@ struct SignalPathPanelView: View {
                         .foregroundColor(.secondary)
                 } else {
                     ForEach(snapshot.reasons, id: \.self) { reason in
-                        Text("• \(reason)")
+                        // Verbatim: the reasons are raw English diagnostics
+                        // from SignalPathReporter, and Xcode cannot derive a
+                        // catalog symbol from a bullet-plus-placeholder key.
+                        Text(verbatim: "• \(reason)")
                             .font(.system(size: 11))
                             .foregroundColor(.secondary)
                     }
