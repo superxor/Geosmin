@@ -148,7 +148,7 @@
         "MACOSX_DEPLOYMENT_TARGET": "15.0",
         "MARKETING_VERSION[config=Debug]": "Development Build",
         "MARKETING_VERSION[config=Dev]": "Development Build",
-        "MARKETING_VERSION[config=Release]": "2.5.0",
+        "MARKETING_VERSION[config=Release]": "2.5.1",
         "OTHER_CODE_SIGN_FLAGS[config=Dev][sdk=*]": "--timestamp",
         "OTHER_CODE_SIGN_FLAGS[config=Release][sdk=*]": "--timestamp",
         "GEOSMIN_URL_SCHEME[config=Debug]": "geosmin-debug",
