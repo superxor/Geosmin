@@ -476,10 +476,14 @@ final class DSDSource: SampleSource {
         guard header.count >= 96, header.prefix(4) == Data("DSD ".utf8) else {
             throw DirectFailure(message: "\(url.lastPathComponent) is not a DSF file")
         }
-        let channels = Int(header.subdata(in: 52..<56).withUnsafeBytes { $0.load(as: UInt32.self) })
-        let rate = Int(header.subdata(in: 56..<60).withUnsafeBytes { $0.load(as: UInt32.self) })
-        let samples = header.subdata(in: 64..<72).withUnsafeBytes { $0.load(as: UInt64.self) }
-        let block = Int(header.subdata(in: 72..<76).withUnsafeBytes { $0.load(as: UInt32.self) })
+        // loadUnaligned, not load: a Data storage base carries no alignment
+        // guarantee, and load(as:) traps on a misaligned base (reproduced under
+        // Thread Sanitizer, whose allocation layout shifts it). The formats pin
+        // byte order, not pointer alignment.
+        let channels = Int(header.subdata(in: 52..<56).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
+        let rate = Int(header.subdata(in: 56..<60).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
+        let samples = header.subdata(in: 64..<72).withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
+        let block = Int(header.subdata(in: 72..<76).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) })
         guard channels == 2, rate > 0, block > 0 else {
             throw DirectFailure(message: "\(url.lastPathComponent) is not stereo DSD")
         }
@@ -512,7 +516,8 @@ final class DSDSource: SampleSource {
             let chunk = handle.readData(ofLength: 12)
             guard chunk.count == 12 else { break }
             let id = String(data: chunk.prefix(4), encoding: .ascii) ?? ""
-            let size = chunk.subdata(in: 4..<12).withUnsafeBytes { UInt64(bigEndian: $0.load(as: UInt64.self)) }
+            // loadUnaligned: Data bases carry no alignment guarantee (see parseDSF).
+            let size = chunk.subdata(in: 4..<12).withUnsafeBytes { UInt64(bigEndian: $0.loadUnaligned(as: UInt64.self)) }
             // Malformed sizes must error cleanly, not trap the Int conversions
             // (readData below, dataBytes, and the seek in the else branch).
             guard size <= UInt64(Int.max) else {
@@ -527,19 +532,19 @@ final class DSDSource: SampleSource {
                 var cursor = 4
                 while cursor + 12 <= body.count {
                     let child = String(data: body.subdata(in: cursor..<cursor + 4), encoding: .ascii) ?? ""
-                    let childSize = body.subdata(in: cursor + 4..<cursor + 12).withUnsafeBytes { UInt64(bigEndian: $0.load(as: UInt64.self)) }
+                    let childSize = body.subdata(in: cursor + 4..<cursor + 12).withUnsafeBytes { UInt64(bigEndian: $0.loadUnaligned(as: UInt64.self)) }
                     guard childSize <= UInt64(Int.max) else {
                         throw DirectFailure(message: "\(url.lastPathComponent) has a malformed DSDIFF header")
                     }
                     if child == "FS  ", cursor + 16 <= body.count {
-                        rate = Int(body.subdata(in: cursor + 12..<cursor + 16).withUnsafeBytes { UInt32(bigEndian: $0.load(as: UInt32.self)) })
+                        rate = Int(body.subdata(in: cursor + 12..<cursor + 16).withUnsafeBytes { UInt32(bigEndian: $0.loadUnaligned(as: UInt32.self)) })
                     }
                     if child == "CHNL", childSize >= 2, cursor + 14 <= body.count {
                         // DSDIFF 1.5 spec 3.2.2: big-endian u16 channel count, then
                         // one 4-byte channel ID per channel. This reader only handles
                         // interleaved stereo; a multichannel file would play scrambled
                         // with a doubled duration, so refuse it like the DSF parser does.
-                        let numChannels = Int(body.subdata(in: cursor + 12..<cursor + 14).withUnsafeBytes { UInt16(bigEndian: $0.load(as: UInt16.self)) })
+                        let numChannels = Int(body.subdata(in: cursor + 12..<cursor + 14).withUnsafeBytes { UInt16(bigEndian: $0.loadUnaligned(as: UInt16.self)) })
                         guard numChannels == 2 else {
                             throw DirectFailure(message: "\(url.lastPathComponent) is not stereo DSD")
                         }
