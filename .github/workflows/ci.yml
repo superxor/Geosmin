@@ -213,6 +213,26 @@ jobs:
         working-directory: DirectAudio
         run: swift test
 
+      - name: Capture crash reports
+        # When xctest dies with a signal the runner keeps no copy: the VM's
+        # workspace and logs do not survive the job, so without echoing the
+        # report into the log here the evidence of what crashed is lost. Only
+        # test-process reports matter; the rest of DiagnosticReports is noise.
+        if: failure()
+        run: |
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          ls -la "$reports" 2>/dev/null || echo "no DiagnosticReports directory"
+          for f in "$reports"/*; do
+            [ -f "$f" ] || continue
+            case "$(basename "$f")" in
+              xctest*|swift-test*|swiftpm*|DirectAudio*)
+                echo "===== $(basename "$f") ====="
+                head -c 300000 "$f"
+                echo
+                ;;
+            esac
+          done
+
   # Ad-hoc Release compile check (no secrets, not distributable). Runs on PRs
   # so Release-only breaks are caught before merging or tagging.
   # Signing/notarization/DMG/Sparkle stay in the local release flow.
