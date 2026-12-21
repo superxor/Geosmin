@@ -522,12 +522,7 @@ class InternetRadioManager: ObservableObject {
         station.codec = entry["codec"] as? String
         station.bitrate = entry["bitrate"] as? Int
         station.votes = entry["votes"] as? Int
-        // The directory has no description field; its tag list is the closest thing.
-        station.description = station.tags.flatMap { tags in
-            tags.isEmpty
-                ? nil
-                : tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
-        }
+        station.description = RadioStation.description(fromTags: station.tags)
         return station
     }
 
@@ -626,5 +621,62 @@ class InternetRadioManager: ObservableObject {
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         components.scheme = "https"
         return components.url ?? url
+    }
+}
+
+// MARK: - Curated seed
+
+extension InternetRadioManager {
+    /// Ensures the built-in quality list is in the library, seeding every curated
+    /// station the library doesn't have yet. Runs on every launch — a curated
+    /// station the user deleted comes back, which is the point of a built-in list.
+    func seedCuratedStations() {
+        guard let databaseManager else { return }
+
+        // The radio tab's spinner doubles as "hands off": it holds the empty
+        // state back — and the Download Popular Stations button is disabled
+        // while this flag is set too — so a first launch can't invite a
+        // directory download that races the seed. Launch-time call site only.
+        isFetchingDefaults = true
+
+        Task {
+            defer { Task { @MainActor in self.isFetchingDefaults = false } }
+
+            let (knownUUIDs, knownURLs) = databaseManager.existingStationIdentities()
+
+            var seeded: [RadioStation] = []
+            for curated in CuratedRadioStations.all {
+                // Either identity skips: the directory entry (the user may have
+                // downloaded this exact station already, under any mount) or the
+                // precise stream URL (the curated list is all distinct mounts).
+                if let uuid = curated.stationUUID, knownUUIDs.contains(uuid) { continue }
+                guard !knownURLs.contains(curated.streamURL) else { continue }
+
+                do {
+                    seeded.append(try await databaseManager.saveStation(curated.makeStation()))
+                } catch {
+                    Logger.error("Failed to seed curated station '\(curated.name)': \(error)")
+                }
+            }
+
+            guard !seeded.isEmpty else {
+                Logger.info("Curated radio stations already in the library")
+                return
+            }
+
+            await MainActor.run {
+                // Same stale-snapshot guard `claimDownloadSlot` uses: the launch
+                // read may have captured the table before these inserts landed.
+                stationLoadGeneration += 1
+                let known = Set(stations.map(\.streamURL))
+                stations.append(contentsOf: seeded.filter { !known.contains($0.streamURL) })
+                stations.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                hasStoredStations = !stations.isEmpty
+                hasLoadedStations = true
+            }
+
+            Logger.info("Seeded \(seeded.count) curated radio station(s)")
+            await startArtworkBackfill(for: seeded)
+        }
     }
 }

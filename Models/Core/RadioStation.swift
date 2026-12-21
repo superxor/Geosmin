@@ -78,6 +78,16 @@ struct RadioStation: Identifiable, FetchableRecord, MutablePersistableRecord {
         self.streamURL = streamURL
     }
 
+    /// The directory has no description field; its tag list is the closest thing.
+    /// Shared by the download path and the curated seed, so both describe stations alike.
+    static func description(fromTags tags: String?) -> String? {
+        tags.flatMap { tags in
+            tags.isEmpty
+                ? nil
+                : tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
+        }
+    }
+
     var playableURL: URL? {
         InternetRadioManager.validate(streamURL: streamURL)
     }

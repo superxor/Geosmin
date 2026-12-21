@@ -123,7 +123,7 @@ Why no DSD512: DoP packs 16 DSD bits per 24-bit PCM sample, so DSD256 (11.2896 M
 - Gapless playback, crossfade, ReplayGain, 10-band EQ, spatial audio, and AirPlay 2 (in normal mode)
 - Drag-and-drop play queue, regular and smart playlists, M3U import/export, sidebar pinning
 - Synced lyrics, mini player, immersive view, menu bar / dock controls
-- Internet radio stations and collections
+- Internet radio: a built-in list of quality-verified stations (including lossless streams), plus your own stations and collections
 - Optional Last.fm scrobbling, Shortcuts / Siri support, and dark mode
 
 Good file tags help a lot with library grouping and search.
@@ -165,7 +165,7 @@ Good file tags help a lot with library grouping and search.
 Unlike upstream Petrichor, Geosmin isn't sandboxed because Direct mode needs exclusive Core Audio access and USB device access.
 
 - Reads folders you add to the library and never modifies your audio files or folder layout. Write access is only used when exporting an M3U playlist.
-- Network access is used to check GitHub Releases for newer versions (opens the release page in your browser, never auto-installs; automatic checks are off by default), and for optional features: artist bios/images, lyrics downloads, and album-cover fetching via MusicBrainz and the Cover Art Archive (all off by default; cover fetching sends album titles and artist names to MusicBrainz, at most one lookup per album), Last.fm scrobbling (inert until you connect an account; stores only a session key in Keychain, never your password), internet radio (on by default, but only contacts the network when you download starter stations or play/add a station), and manual problem reports. Station addresses are arbitrary, so the app permits plain-HTTP connections where a station requires them; every other endpoint above is HTTPS.
+- Network access is used to check GitHub Releases for newer versions (opens the release page in your browser, never auto-installs; automatic checks are off by default), and for optional features: artist bios/images, lyrics downloads, and album-cover fetching via MusicBrainz and the Cover Art Archive (all off by default; cover fetching sends album titles and artist names to MusicBrainz, at most one lookup per album), Last.fm scrobbling (inert until you connect an account; stores only a session key in Keychain, never your password), internet radio (on by default, but only contacts the network to fetch station artwork when the built-in list is seeded, when you download popular stations, or when you play/add a station), and manual problem reports. Station addresses are arbitrary, so the app permits plain-HTTP connections where a station requires them; every other endpoint above is HTTPS.
 - No telemetry or analytics. Your library stays local.
 
 ## License & credits

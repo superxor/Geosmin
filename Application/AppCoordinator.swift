@@ -41,6 +41,8 @@ class AppCoordinator: ObservableObject {
             stations: libraryManager.databaseManager.loadStationSummaries()
         )
         InternetRadioManager.shared.loadStations()
+        // Built-in quality list: seeded into the library on every launch.
+        InternetRadioManager.shared.seedCuratedStations()
 
         if let session = sessionStore.load() {
             restorePresentation(from: session)
