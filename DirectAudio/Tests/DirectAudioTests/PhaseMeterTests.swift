@@ -126,4 +126,24 @@ final class PhaseMeterTests: XCTestCase {
         XCTAssertEqual(snapshot?.pointCount, 0)
         XCTAssertEqual(snapshot?.correlation ?? 1, 0.0, accuracy: 1e-6)
     }
+
+    func testConcurrentSnapshotsAndPushesAreSafe() {
+        let meter = makeConfiguredMeter(sampleRate: 32_000)
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.global().async {
+            for i in 0..<5_000 {
+                let value = Float(i % 1_000) / 1_000
+                meter.pushStereo(left: value, right: value * 0.5)
+            }
+            group.leave()
+        }
+        for _ in 0..<5_000 {
+            _ = meter.snapshot()
+        }
+        XCTAssertEqual(group.wait(timeout: .now() + 5), .success)
+        let snapshot = meter.snapshot()
+        XCTAssertEqual(snapshot?.left.count, snapshot?.pointCount)
+        XCTAssertEqual(snapshot?.right.count, snapshot?.pointCount)
+    }
 }

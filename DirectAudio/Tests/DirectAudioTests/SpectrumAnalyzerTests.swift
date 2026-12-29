@@ -206,6 +206,49 @@ final class SpectrumAnalyzerTests: XCTestCase {
         return bytes
     }
 
+    private func makeNonSilentDoP32Frames(frameCount: Int) -> [UInt8] {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(frameCount * 8)
+        for frame in 0..<frameCount {
+            let marker: UInt32 = frame % 2 == 0 ? 0x05 : 0xFA
+            let word = ((marker << 16) | (UInt32(0xFF) << 8) | UInt32(0xFF)) << 8
+            for _ in 0..<2 {
+                bytes.append(UInt8(word & 0xFF))
+                bytes.append(UInt8((word >> 8) & 0xFF))
+                bytes.append(UInt8((word >> 16) & 0xFF))
+                bytes.append(UInt8((word >> 24) & 0xFF))
+            }
+        }
+        return bytes
+    }
+
+    func testDoPRMSWindowUsesDecodedRate() {
+        let analyzer = SpectrumAnalyzer()
+        analyzer.configure(
+            sampleRate: 176_400, channels: 2, bytesPerFrame: 8,
+            bitsPerChannel: 32, alignedHigh: true, dop: true, dsdRate: 2_822_400
+        )
+        let chunkFrames = 512
+        var chunk = makeNonSilentDoP32Frames(frameCount: chunkFrames)
+        var totalDoPFrames = 0
+        var firstNonzeroRMS: Int?
+        while totalDoPFrames < 100_000 {
+            chunk.withUnsafeMutableBytes { analyzer.feed($0.baseAddress!, byteCount: $0.count) }
+            totalDoPFrames += chunkFrames
+            if let rms = analyzer.levelSnapshot()?.rms, rms > 0.001 {
+                firstNonzeroRMS = totalDoPFrames
+                break
+            }
+        }
+        guard let firstNonzeroRMS else {
+            return XCTFail("DoP RMS window did not publish nonzero output")
+        }
+        // The decoded rate is 88.2 kHz, so a 100 ms window is 8,820 decoded
+        // frames (about 17,640 DoP frames), not the 176.4 kHz carrier rate.
+        XCTAssertGreaterThanOrEqual(firstNonzeroRMS, 16_000)
+        XCTAssertLessThan(firstNonzeroRMS, 20_000)
+    }
+
     func testValidDoPMarkersPassIntegrity() {
         let analyzer = SpectrumAnalyzer()
         analyzer.configure(

@@ -237,8 +237,10 @@ final class DirectPlaybackBackend: PlaybackBackend {
         entries.remove(at: index)
         if let current = self.index, index < current { self.index = current - 1 }
         let canPlayReplacement = removingCurrent && entries.indices.contains(index)
-        if canPlayReplacement {
-            self.index = index
+        if removingCurrent {
+            // Do not leave a stale numeric cursor that a later append could
+            // make valid again without starting playback.
+            self.index = canPlayReplacement ? index : nil
         }
         queueLock.unlock()
         if removingCurrent {

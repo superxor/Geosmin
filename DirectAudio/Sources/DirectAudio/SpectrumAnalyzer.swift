@@ -265,8 +265,10 @@ public final class SpectrumAnalyzer: @unchecked Sendable {
         publishedTruePeak = 0
         publishedRMS = 0
         publishedCrest = 0
-        // ~100 ms RMS window at the (possibly decoded) PCM rate.
-        rmsWindowFrames = max(Int((sampleRate * 0.1).rounded()), 1)
+        // ~100 ms RMS window at the (possibly decoded) PCM rate. In DoP mode
+        // `sampleRate` is the carrier rate, while `self.sampleRate` is the
+        // decoder's output rate used by `meter`.
+        rmsWindowFrames = max(Int((self.sampleRate * 0.1).rounded()), 1)
         for i in 0..<inputRing.count { inputRing[i] = 0 }
         for i in 0..<bands { displayed[i] = 0; peaks[i] = 0 }
         computeBandBins()

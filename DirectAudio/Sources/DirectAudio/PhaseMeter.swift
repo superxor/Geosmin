@@ -29,11 +29,12 @@ public struct PhaseSnapshot: Sendable {
 /// Fed from `SpectrumAnalyzer` with the same decoded PCM the spectrum tap
 /// uses (native PCM or DoP-demodulated), so what you see matches what the
 /// DAC plays. Like the spectrum tap, everything on the audio-thread side is
-/// preallocated: the trail is a fixed ring, the correlation is an
-/// exponential moving average, and `pushStereo` never locks or allocates. The UI
-/// polls `snapshot()` from the main thread; a ring point written during the
-/// copy is at worst one stale sample, harmless for a display (same contract
-/// as the level meter's peak hold).
+/// preallocated: the trail is a fixed ring and the correlation is an
+/// exponential moving average. `pushStereo` never allocates or waits for the
+/// UI. The UI polls `snapshot()` from the main thread. A nonblocking try-lock
+/// on the audio side prevents the snapshot copy from racing the ring; if the
+/// UI is already copying, that meter update is skipped rather than blocking
+/// audio.
 public final class PhaseMeter: @unchecked Sendable {
     // MARK: - Tunables
 
@@ -49,7 +50,11 @@ public final class PhaseMeter: @unchecked Sendable {
     private static let peakReleaseTau = 3.0
     private static let minimumFullScale: Float = 0.02
 
-    // MARK: - Audio-thread state (touched only by the render callback)
+    /// Protects state shared by the render callback and UI snapshots. The
+    /// audio side uses `try()` so it never waits for the reader.
+    private let stateLock = NSLock()
+
+    // MARK: - Shared meter state (audio writer; snapshots hold stateLock)
 
     // Preallocated once; subscript writes on the audio thread never allocate.
     private var scopeL = [Float](repeating: 0, count: PhaseMeter.scopeCapacity)
@@ -83,6 +88,8 @@ public final class PhaseMeter: @unchecked Sendable {
 
     /// Reconfigures for a new stream. Called before the render callback runs.
     func configure(sampleRate: Double, channels: Int) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
         self.sampleRate = max(sampleRate, 1)
         self.isStereo = channels >= 2
         self.isConfigured = true
@@ -93,14 +100,17 @@ public final class PhaseMeter: @unchecked Sendable {
         self.emaOneMinus = 1 - alpha
         let peakTau = PhaseMeter.peakReleaseTau
         self.peakDecay = exp(Float(-1.0 / Float(peakTau * self.sampleRate)))
-        reset()
+        resetLocked()
     }
 
     // MARK: - Audio-thread ingestion
 
-    /// Feed one decoded stereo frame. Allocation- and lock-free.
+    /// Feed one decoded stereo frame. The try-lock never waits for the UI;
+    /// if a snapshot is active, this meter update is skipped.
     @inline(__always)
     func pushStereo(left l: Float, right r: Float) {
+        guard stateLock.try() else { return }
+        defer { stateLock.unlock() }
         guard isStereo else { return }
 
         // Correlation EMA (~1 s window).
@@ -137,6 +147,8 @@ public final class PhaseMeter: @unchecked Sendable {
     /// the UI can show a dedicated state; stereo streams with no audio yet
     /// return an empty trail.
     public func snapshot() -> PhaseSnapshot? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
         guard isConfigured else { return nil }
         guard isStereo else {
             return PhaseSnapshot(
@@ -185,6 +197,13 @@ public final class PhaseMeter: @unchecked Sendable {
 
     /// Clears all state. Called from `SpectrumAnalyzer.reset`.
     func reset() {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        resetLocked()
+    }
+
+    /// Reset while `stateLock` is held.
+    private func resetLocked() {
         scopeWrite = 0
         scopeCount = 0
         frameCounter = 0

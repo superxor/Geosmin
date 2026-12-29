@@ -91,6 +91,9 @@ final class SACDSharedPlaybackSession: @unchecked Sendable {
                 // Pre-buffer ~0.2s so the first render callbacks never underrun.
                 self.fillRingOnDecodeQueue(expectedGeneration: gen, targetFrames: 16_384)
                 guard self.generation.load(ordering: .relaxed) == gen else { return }
+                // A decoder failure schedules the main-thread error path; do
+                // not configure or start an engine for a failed pre-buffer.
+                if self.ring.decoderError.load(ordering: .acquiring) { return }
 
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
@@ -173,8 +176,9 @@ final class SACDSharedPlaybackSession: @unchecked Sendable {
             }
         }
 
-        guard sought else {
-            if wasPlaying {
+        let decodeFailed = ring.decoderError.load(ordering: .acquiring)
+        guard sought, !decodeFailed else {
+            if wasPlaying && !decodeFailed {
                 startEngineAndProducerOnMain(generation: gen, emitStart: false)
             }
             return false
@@ -356,8 +360,23 @@ final class SACDSharedPlaybackSession: @unchecked Sendable {
     }
 
     @MainActor
+    private func handleDecoderErrorOnMain(generation gen: UInt64) {
+        guard generation.load(ordering: .relaxed) == gen else { return }
+        let previous = state
+        teardownActivePlaybackOnMain(resetState: true)
+        if previous != .stopped {
+            onStateChanged?(.stopped, previous)
+        }
+        onError?(DirectFailure(message: "SACD track read failed; the file may be corrupt."))
+    }
+
+    @MainActor
     private func handlePlaybackEOFOnMain(generation gen: UInt64) {
         guard generation.load(ordering: .relaxed) == gen, state == .playing else { return }
+        if ring.decoderError.load(ordering: .acquiring) {
+            handleDecoderErrorOnMain(generation: gen)
+            return
+        }
         let finalDuration = duration
         let finalProgress = finalDuration > 0 ? finalDuration : currentTime
         teardownActivePlaybackOnMain(resetState: true)
@@ -371,6 +390,7 @@ final class SACDSharedPlaybackSession: @unchecked Sendable {
         guard generation.load(ordering: .relaxed) == gen else { return }
 
         fillRingOnDecodeQueue(expectedGeneration: gen, targetFrames: ring.capacity - 4096)
+        if ring.decoderError.load(ordering: .acquiring) { return }
 
         let timer = DispatchSource.makeTimerSource(queue: decodeQueue)
         timer.schedule(deadline: .now() + .milliseconds(20), repeating: .milliseconds(20), leeway: .milliseconds(5))
@@ -406,8 +426,20 @@ final class SACDSharedPlaybackSession: @unchecked Sendable {
                 }
             }
             if got <= 0 {
+                let failed = decoder.readErrorCount > 0
+                if failed {
+                    ring.decoderError.store(true, ordering: .releasing)
+                }
                 ring.decoderEOF.store(true, ordering: .releasing)
                 stopProducerTimerOnDecodeQueue()
+                if failed {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        MainActor.assumeIsolated {
+                            self.handleDecoderErrorOnMain(generation: gen)
+                        }
+                    }
+                }
                 break
             }
             tempL.withUnsafeBufferPointer { lBuf in
@@ -431,6 +463,7 @@ private final class StereoFloatRingBuffer: @unchecked Sendable {
 
     let playedFrames = Atomic<Int64>(0)
     let decoderEOF = Atomic<Bool>(false)
+    let decoderError = Atomic<Bool>(false)
     let eofSignaled = Atomic<Bool>(false)
 
     init(capacity: Int) {
@@ -464,6 +497,7 @@ private final class StereoFloatRingBuffer: @unchecked Sendable {
         writeIndex.store(0, ordering: .relaxed)
         playedFrames.store(frames, ordering: .relaxed)
         decoderEOF.store(false, ordering: .relaxed)
+        decoderError.store(false, ordering: .relaxed)
         eofSignaled.store(false, ordering: .relaxed)
     }
 

@@ -64,6 +64,9 @@ public final class SACDPCMDecoder {
 
     public let duration: Double
     public var position: Double { csacd_get_position(reader) }
+    /// Number of underlying SACD read failures since this decoder was opened.
+    /// A zero return from `readPCM` is clean EOF unless this count is nonzero.
+    public private(set) var readErrorCount: Int64 = 0
 
     private let reader: OpaquePointer
     private var carryLeft = [UInt8](repeating: SACDPCMDecoder.dsdSilenceByte, count: SACDPCMDecoder.filterBytes)
@@ -130,6 +133,10 @@ public final class SACDPCMDecoder {
                     Int32(requestedBytes)
                 ))
             }
+        }
+        if gotBytes < 0 {
+            readErrorCount += 1
+            return 0
         }
         guard gotBytes > 0 else { return 0 }
 
